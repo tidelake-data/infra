@@ -78,7 +78,8 @@ seaweedfs_s3_config() {
   for file in "$WORK_DIR"/*.access-key; do
     name="$(basename "$file" .access-key)"
     args+=("--from-file=$name-access-key=$file" "--from-file=$name-secret-key=$WORK_DIR/$name.secret-key")
-    while IFS= read -r namespace; do
+    # 마지막 줄에 줄바꿈이 없어도 읽는다.
+    while IFS= read -r namespace || [[ -n "$namespace" ]]; do
       [[ -z "$namespace" ]] && continue
       report "$namespace/s3-credentials-$name" \
         kubectl create secret generic "s3-credentials-$name" --namespace "$namespace" \
