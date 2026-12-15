@@ -1,0 +1,3 @@
+# Argo CD가 읽을 이 레포의 주소와 커밋. revision은 up.sh가 현재 커밋으로 채운다.
+repoURL: https://github.com/tidelake-data/infra.git
+revision: ""

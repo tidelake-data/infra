@@ -1,0 +1,14 @@
+# 토픽 이름은 contracts.lock이 가리키는 커밋의 topics.toml과 같아야 한다(INFRA-R4).
+# 파티션 수와 보존 기간은 이 레포가 정한다. 키 쏠림과 순서 보장을 로컬에서도 볼 수 있게 파티션을 여러 개 둔다.
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaTopic
+metadata:
+  name: commerce.behavior.v1
+  namespace: kafka
+  labels:
+    strimzi.io/cluster: tidelake
+spec:
+  partitions: 6
+  replicas: 1
+  config:
+    retention.ms: 86400000

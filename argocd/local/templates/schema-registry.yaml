@@ -1,0 +1,22 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: schema-registry
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "5"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: kafka
+  sources:
+    - repoURL: {{ .Values.repoURL }}
+      targetRevision: {{ required "revision을 지정한다" .Values.revision | quote }}
+      path: charts/schema-registry
+      helm:
+        valueFiles:
+          - $values/environments/local/schema-registry.values.yaml
+    {{- include "local-apps.valuesRef" . | nindent 4 }}
+  {{- include "local-apps.common" . | nindent 2 }}

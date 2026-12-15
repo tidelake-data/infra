@@ -1,0 +1,5 @@
+apiVersion: v2
+name: root-app
+description: 루트 Application 하나만 담는다. up.sh가 반영할 커밋을 넣어 설치한다.
+type: application
+version: 0.1.0

@@ -1,0 +1,53 @@
+# Argo CD 차트 10.20.12(v3.6.6). up.sh가 직접 설치하는 유일한 차트다.
+# 로컬에서 쓰지 않는 구성 요소는 끈다(메모리 예산, INFRA-R8).
+dex:
+  enabled: false
+notifications:
+  enabled: false
+applicationSet:
+  # 이 차트 버전에는 끄는 키가 없어 복제 수를 0으로 둔다.
+  replicas: 0
+  resources:
+    requests: {cpu: 10m, memory: 32Mi}
+    limits: {cpu: 100m, memory: 128Mi}
+controller:
+  resources:
+    requests: {cpu: 100m, memory: 256Mi}
+    limits: {cpu: "1", memory: 512Mi}
+server:
+  resources:
+    requests: {cpu: 50m, memory: 96Mi}
+    limits: {cpu: 500m, memory: 256Mi}
+repoServer:
+  resources:
+    requests: {cpu: 50m, memory: 128Mi}
+    limits: {cpu: "1", memory: 384Mi}
+  copyutil:
+    resources:
+      requests: {cpu: 10m, memory: 32Mi}
+      limits: {cpu: 100m, memory: 64Mi}
+redis:
+  resources:
+    requests: {cpu: 20m, memory: 32Mi}
+    limits: {cpu: 200m, memory: 128Mi}
+redisSecretInit:
+  resources:
+    requests: {cpu: 10m, memory: 32Mi}
+    limits: {cpu: 100m, memory: 64Mi}
+configs:
+  cm:
+    # 루트 Application이 자식 Application의 준비를 기다리게 한다. 이 판정이 없으면 sync wave가
+    # 자식이 만들어지기만 하면 다음으로 넘어가 순서가 지켜지지 않는다.
+    resource.customizations.health.argoproj.io_Application: |
+      hs = {}
+      hs.status = "Progressing"
+      hs.message = ""
+      if obj.status ~= nil then
+        if obj.status.health ~= nil then
+          hs.status = obj.status.health.status
+          if obj.status.health.message ~= nil then
+            hs.message = obj.status.health.message
+          end
+        end
+      end
+      return hs

@@ -1,0 +1,7 @@
+# 비밀값 탐지 설정. 기본 규칙을 그대로 쓰고 오탐 하나만 뺀다.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "하네스 잠금 파일의 값은 배포 파일의 sha256 해시다"
+paths = ['''\.harness\.lock$''']

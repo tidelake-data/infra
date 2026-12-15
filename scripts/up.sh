@@ -1,0 +1,124 @@
+#!/usr/bin/env bash
+# 로컬 클러스터와 모든 구성 요소를 띄운다(INFRA-R1). 다시 실행해도 결과가 같다(INFRA-R3).
+#
+# 직접 하는 일은 클러스터 생성, Argo CD 설치, 루트 Application 적용, 로컬 Secret 생성뿐이다.
+# 나머지는 Argo CD가 GitHub의 push된 커밋에서 반영한다(INFRA-R10).
+#
+# 환경변수:
+#   REVISION    Argo CD가 읽을 커밋. 기본은 현재 체크아웃한 커밋
+#   UP_TIMEOUT  루트 Application 적용 뒤 준비를 기다리는 시간(초). 기본 900
+set -euo pipefail
+
+# shellcheck source=scripts/cluster.sh
+source "$(dirname "$0")/cluster.sh"
+cd "$REPO_ROOT"
+
+REVISION="${REVISION:-$(git rev-parse HEAD)}"
+UP_TIMEOUT="${UP_TIMEOUT:-900}"
+
+chart_field() {
+  awk -F'"' -v key="$1" '$1 ~ "^" key " *= *$" {print $2}' platform/argocd/chart.toml
+}
+
+require_pushed_revision() {
+  git fetch --quiet origin
+  if [[ -z "$(git branch --remotes --contains "$REVISION" 2>/dev/null)" ]]; then
+    log "커밋 $REVISION 이 원격에 없다. Argo CD는 push된 커밋만 읽는다. 브랜치에 push한 뒤 다시 실행한다."
+    exit 1
+  fi
+  if [[ -n "$(git status --porcelain -- argocd platform charts environments)" ]]; then
+    log "경고: 커밋하지 않은 선언 변경이 있다. 이 변경은 클러스터에 반영되지 않는다."
+  fi
+}
+
+ensure_cluster() {
+  mkdir -p "$LOCAL_DIR"
+  if kind get clusters 2>/dev/null | grep -qx "$CLUSTER_NAME"; then
+    log "클러스터가 이미 있다"
+    kind export kubeconfig --name "$CLUSTER_NAME" >/dev/null
+  else
+    log "클러스터를 만든다"
+    kind create cluster --config kind/cluster.yaml --wait 180s
+  fi
+}
+
+install_argocd() {
+  log "Argo CD를 설치한다"
+  helm upgrade --install argocd "$(chart_field chart)" \
+    --repo "$(chart_field repo)" --version "$(chart_field version)" \
+    --namespace argocd --create-namespace \
+    --values environments/local/argocd.values.yaml \
+    --wait --timeout 10m >/dev/null
+}
+
+apply_root() {
+  log "루트 Application을 적용한다(커밋 $REVISION)"
+  helm upgrade --install root argocd/root --namespace argocd --set "revision=$REVISION" >/dev/null
+}
+
+applications() {
+  kubectl --namespace argocd get applications \
+    --output jsonpath='{range .items[*]}{.metadata.name} {.status.sync.status} {.status.health.status}{"\n"}{end}' \
+    2>/dev/null || true
+}
+
+all_ready() {
+  local listed
+  listed="$(applications)"
+  # 루트가 준비됐다는 것은 자식 Application이 모두 만들어지고 준비됐다는 뜻이다.
+  grep -qx "root Synced Healthy" <<<"$listed" && ! grep -qv " Synced Healthy$" <<<"$listed"
+}
+
+namespaces_exist() {
+  kubectl get namespace kafka storage >/dev/null 2>&1
+}
+
+wait_for() {
+  local description="$1" check="$2"
+  until "$check"; do
+    if (($(date +%s) >= DEADLINE)); then
+      log "제한 시간(${UP_TIMEOUT}초) 안에 준비되지 않음: $description"
+      "$REPO_ROOT/scripts/status.sh" || true
+      exit 1
+    fi
+    sleep 5
+  done
+}
+
+read_secret() {
+  kubectl --namespace "$1" get secret "$2" --output "jsonpath={.data.$3}" | base64 --decode
+}
+
+write_connection_info() {
+  log "접속 정보를 $CONNECTION_FILE 과 $LOCAL_DIR/ca 에 쓴다"
+  mkdir -p "$LOCAL_DIR/ca"
+  read_secret kafka tidelake-cluster-ca-cert 'ca\.crt' >"$LOCAL_DIR/ca/kafka-ca.crt"
+  read_secret cert-manager local-root-ca 'tls\.crt' >"$LOCAL_DIR/ca/local-ca.crt"
+  umask 077
+  {
+    echo "KUBECONFIG=$KUBECONFIG"
+    echo "KAFKA_BOOTSTRAP_SERVERS=localhost:9094"
+    echo "KAFKA_CA_FILE=$LOCAL_DIR/ca/kafka-ca.crt"
+    echo "KAFKA_LOADGEN_PASSWORD=$(read_secret kafka loadgen password)"
+    echo "KAFKA_STREAMING_PASSWORD=$(read_secret kafka streaming password)"
+    echo "LOCAL_CA_FILE=$LOCAL_DIR/ca/local-ca.crt"
+    echo "SCHEMA_REGISTRY_URL=https://localhost:8081"
+    echo "SCHEMA_REGISTRY_USER=$(read_secret kafka schema-registry-auth username)"
+    echo "SCHEMA_REGISTRY_PASSWORD=$(read_secret kafka schema-registry-auth password)"
+    echo "S3_ENDPOINT=https://localhost:8333"
+    echo "S3_ACCESS_KEY=$(read_secret storage seaweedfs-s3-config admin-access-key)"
+    echo "S3_SECRET_KEY=$(read_secret storage seaweedfs-s3-config admin-secret-key)"
+  } >"$CONNECTION_FILE"
+}
+
+require_pushed_revision
+ensure_cluster
+install_argocd
+apply_root
+DEADLINE=$(($(date +%s) + UP_TIMEOUT))
+# 네임스페이스는 Argo CD가 만든다. 생긴 뒤에 그 안에 로컬 Secret을 넣는다.
+wait_for "네임스페이스 kafka, storage" namespaces_exist
+"$REPO_ROOT/scripts/secrets.sh"
+wait_for "Application 전체가 Synced, Healthy" all_ready
+write_connection_info
+log "준비 완료"

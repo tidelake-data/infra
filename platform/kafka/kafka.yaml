@@ -1,0 +1,87 @@
+# 로컬 Kafka. 브로커 한 대가 컨트롤러를 겸한다(KRaft). 다중 브로커는 4단계에서 늘린다.
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaNodePool
+metadata:
+  name: combined
+  namespace: kafka
+  labels:
+    strimzi.io/cluster: tidelake
+spec:
+  replicas: 1
+  roles: [controller, broker]
+  storage:
+    type: jbod
+    volumes:
+      - id: 0
+        type: persistent-claim
+        size: 5Gi
+        kraftMetadata: shared
+        deleteClaim: true
+  resources:
+    requests: {cpu: 250m, memory: 1Gi}
+    limits: {cpu: "2", memory: 2Gi}
+  jvmOptions:
+    "-Xms": 1g
+    "-Xmx": 1g
+---
+apiVersion: kafka.strimzi.io/v1
+kind: Kafka
+metadata:
+  name: tidelake
+  namespace: kafka
+spec:
+  kafka:
+    version: 4.4.0
+    metadataVersion: 4.4-IV2
+    # 모든 리스너가 TLS와 SCRAM 인증을 요구한다. 평문 리스너는 두지 않는다(INFRA-R11, R12).
+    listeners:
+      - name: tls
+        port: 9093
+        type: internal
+        tls: true
+        authentication:
+          type: scram-sha-512
+      - name: external
+        port: 9094
+        type: nodeport
+        tls: true
+        authentication:
+          type: scram-sha-512
+        configuration:
+          bootstrap:
+            # 호스트로 내보내지 않는다. 브로커가 한 대라 호스트는 브로커 포트로 바로 붙는다.
+            nodePort: 32095
+            alternativeNames: [localhost]
+          brokers:
+            # kind/cluster.yaml이 호스트 9094를 이 NodePort에 잇는다. advertisedHost는 인증서의 이름에도 들어간다.
+            - broker: 0
+              nodePort: 32094
+              advertisedHost: localhost
+              advertisedPort: 9094
+    # 선언에 없는 접근은 모두 거부된다(INFRA-R13). 슈퍼유저는 두지 않는다.
+    authorization:
+      type: simple
+    config:
+      # 브로커가 한 대라 복제 수를 1로 둔다.
+      offsets.topic.replication.factor: 1
+      transaction.state.log.replication.factor: 1
+      transaction.state.log.min.isr: 1
+      default.replication.factor: 1
+      min.insync.replicas: 1
+      # 토픽은 선언으로만 만든다(INFRA-R4).
+      auto.create.topics.enable: false
+  entityOperator:
+    topicOperator:
+      resources:
+        requests: {cpu: 50m, memory: 256Mi}
+        limits: {cpu: 500m, memory: 256Mi}
+      jvmOptions:
+        "-Xms": 128m
+        "-Xmx": 128m
+    userOperator:
+      resources:
+        requests: {cpu: 50m, memory: 256Mi}
+        limits: {cpu: 500m, memory: 256Mi}
+      jvmOptions:
+        "-Xms": 128m
+        "-Xmx": 128m

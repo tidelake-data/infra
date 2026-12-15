@@ -1,0 +1,22 @@
+# 로컬 클러스터. 노드 하나에 호스트 포트 셋을 연결한다.
+# 호스트 포트는 구성 요소의 NodePort로 이어진다. 번호를 바꾸면 environments/local/의 values도 함께 바꾼다.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: tidelake
+nodes:
+  - role: control-plane
+    # kind 버전에 따라 기본 이미지가 달라지지 않게 다이제스트로 고정한다(INFRA-R9).
+    image: kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5
+    extraPortMappings:
+      # Kafka 외부 리스너. 브로커가 한 대라 브로커의 NodePort에 바로 붙는다.
+      - containerPort: 32094
+        hostPort: 9094
+        listenAddress: "127.0.0.1"
+      # 스키마 레지스트리(HTTPS)
+      - containerPort: 32081
+        hostPort: 8081
+        listenAddress: "127.0.0.1"
+      # 오브젝트 스토리지의 S3 API(HTTPS)
+      - containerPort: 32333
+        hostPort: 8333
+        listenAddress: "127.0.0.1"

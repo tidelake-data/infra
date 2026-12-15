@@ -1,0 +1,19 @@
+# 로컬 CA, 발급자, 인증서와 구성 요소의 네임스페이스. cert-manager 다음에 반영한다.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: pki
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: cert-manager
+  source:
+    repoURL: {{ .Values.repoURL }}
+    targetRevision: {{ required "revision을 지정한다" .Values.revision | quote }}
+    path: platform/pki
+  {{- include "local-apps.common" . | nindent 2 }}

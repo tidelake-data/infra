@@ -1,0 +1,23 @@
+{
+  "files": {
+    ".claude/harness/check.py": "848d9b83c5f9f914b851b5730143659eae30ee2977327af67cba56514f06267a",
+    ".claude/hooks/guard-secrets.py": "c7fe01e79091ae14d29b9c6acd44ae878c53d803e2712dda87f8b741d4351e70",
+    ".claude/hooks/post-edit-format.py": "a8b0cd53b95bd43f9704c41e4a064bef9f7524d75b32c8982893decbd547ef9e",
+    ".claude/hooks/tests/test_guard_fail_closed.py": "a8f94574c11727a7b6bf33d3f38c10db6474d0823f2dbb1cb45bdd16cd03c120",
+    ".claude/hooks/tests/test_guard_secrets.py": "8fd94c5a36bb6fec86b78163a391bd918ee1aa9a85b6aeb4f7176d024dc8d8c2",
+    ".claude/hooks/tests/test_post_edit_format.py": "147c0facd1035a2be7f304c47a009d82562adae661b047194bb5ee2789b72b1e",
+    ".claude/rules/code-structure.md": "ec957615fc559afb2b04f97934edfe175c146ffcd28056c55e3b095acef47709",
+    ".claude/rules/infra.md": "202ddf13245acc046c2f3e19b26942c2ba0e72ab748313ed9ad249971e0fa331",
+    ".claude/rules/testing.md": "2bcc974d0055555fdf601d1aa9c7fd05697580cad7c4cf67ac6269520338a2f8",
+    ".claude/settings.json": "b69691d2e593e42f1eda82af23dbcc14c8d4d03da97876daacb9c685ed7ced20",
+    ".editorconfig": "df242877403589fbddf5c3e09e5de0c4ec7f123ff6cf11a4bfe0cf9428b4acd7",
+    ".github/pull_request_template.md": "094a2552cf823343be60d351eb5f1d9fa2a1cd5c7990bee73bbd1f645d150c69",
+    ".github/workflows/checks.yml": "7d3fed14858aba9fed1491f25ede35c1ce336541715ff505411306b809d2a49a",
+    ".github/workflows/cluster.yml": "9a0142b850a0daee7472468e799c6e7232d05236a02d1dcbe5dba884d309dd15",
+    ".gitleaks.toml": "8037c73c81e630177b413c37f3f922e0b88da08cf70b7f312fe5a8bd9e1b94b3",
+    "CONSTRAINTS.md": "1e293105ac32e19ec3fa0756c731d5dad88a4a8d77f96062419ae8890fe83413",
+    "lefthook.yml": "ddc9dbb85eac348605b676b6723020a79e80e1c1a6cdf4784e9b841190eac4e6",
+    "ruff.toml": "5b88846feb44d652a7efb2a23f1e237d89c29321aa9d5778ac89a3a2a3320999"
+  },
+  "floors": {}
+}

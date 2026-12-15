@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-jaas
+  labels:
+    app.kubernetes.io/name: schema-registry
+    app.kubernetes.io/instance: {{ .Release.Name }}
+data:
+  # 계정 목록은 Secret에 있고 여기에는 그 파일의 위치만 적는다.
+  jaas.conf: |
+    SchemaRegistry-Props {
+      org.eclipse.jetty.security.jaas.spi.PropertyFileLoginModule required
+      file="/etc/schema-registry/auth/password.properties"
+      debug="false";
+    };

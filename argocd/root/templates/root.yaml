@@ -1,0 +1,26 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: root
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  source:
+    repoURL: {{ .Values.repoURL }}
+    targetRevision: {{ required "revision을 지정한다" .Values.revision | quote }}
+    path: argocd/local
+    helm:
+      parameters:
+        - name: repoURL
+          value: {{ .Values.repoURL }}
+        - name: revision
+          value: {{ .Values.revision | quote }}
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true

@@ -1,0 +1,89 @@
+{{- $image := printf "%s:%s" .Values.image.repository (required "image.tag를 지정한다" .Values.image.tag) -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}
+  labels:
+    app.kubernetes.io/name: schema-registry
+    app.kubernetes.io/instance: {{ .Release.Name }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: schema-registry
+      app.kubernetes.io/instance: {{ .Release.Name }}
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: schema-registry
+        app.kubernetes.io/instance: {{ .Release.Name }}
+    spec:
+      # 서비스 이름이 schema-registry면 쿠버네티스가 SCHEMA_REGISTRY_PORT 환경변수를 넣어
+      # 이미지가 그것을 설정값으로 읽고 기동에 실패한다.
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+      initContainers:
+        # PEM 키스토어는 개인 키와 인증서가 한 파일에 있어야 한다.
+        - name: keystore
+          image: {{ $image }}
+          command: ["sh", "-c", "cat /etc/tls/tls.key /etc/tls/tls.crt > /etc/keystore/keystore.pem"]
+          resources:
+            {{- toYaml .Values.initResources | nindent 12 }}
+          volumeMounts:
+            - {name: tls, mountPath: /etc/tls, readOnly: true}
+            - {name: keystore, mountPath: /etc/keystore}
+      containers:
+        - name: schema-registry
+          image: {{ $image }}
+          ports:
+            - {name: https, containerPort: 8081}
+          env:
+            - name: SCHEMA_REGISTRY_HOST_NAME
+              valueFrom: {fieldRef: {fieldPath: status.podIP}}
+            # HTTPS만 연다. 평문 리스너는 두지 않는다(INFRA-R11).
+            - {name: SCHEMA_REGISTRY_LISTENERS, value: "https://0.0.0.0:8081"}
+            - {name: SCHEMA_REGISTRY_INTER_INSTANCE_PROTOCOL, value: https}
+            - {name: SCHEMA_REGISTRY_SSL_KEYSTORE_TYPE, value: PEM}
+            - {name: SCHEMA_REGISTRY_SSL_KEYSTORE_LOCATION, value: /etc/keystore/keystore.pem}
+            # 모든 경로에 Basic 인증을 건다(INFRA-R12).
+            - {name: SCHEMA_REGISTRY_AUTHENTICATION_METHOD, value: BASIC}
+            - {name: SCHEMA_REGISTRY_AUTHENTICATION_REALM, value: SchemaRegistry-Props}
+            - {name: SCHEMA_REGISTRY_AUTHENTICATION_ROLES, value: {{ .Values.auth.roles | quote }}}
+            - {name: SCHEMA_REGISTRY_OPTS, value: "-Djava.security.auth.login.config=/etc/schema-registry/jaas/jaas.conf"}
+            - {name: SCHEMA_REGISTRY_KAFKASTORE_BOOTSTRAP_SERVERS, value: {{ required "kafka.bootstrapServers를 지정한다" .Values.kafka.bootstrapServers | quote }}}
+            - {name: SCHEMA_REGISTRY_KAFKASTORE_SECURITY_PROTOCOL, value: SASL_SSL}
+            - {name: SCHEMA_REGISTRY_KAFKASTORE_SASL_MECHANISM, value: SCRAM-SHA-512}
+            - name: SCHEMA_REGISTRY_KAFKASTORE_SASL_JAAS_CONFIG
+              valueFrom: {secretKeyRef: {name: {{ .Values.kafka.userSecret }}, key: sasl.jaas.config}}
+            - {name: SCHEMA_REGISTRY_KAFKASTORE_SSL_TRUSTSTORE_TYPE, value: PEM}
+            - {name: SCHEMA_REGISTRY_KAFKASTORE_SSL_TRUSTSTORE_LOCATION, value: /etc/kafka-ca/ca.crt}
+            - {name: SCHEMA_REGISTRY_KAFKASTORE_TOPIC_REPLICATION_FACTOR, value: "1"}
+            - {name: SCHEMA_REGISTRY_SCHEMA_COMPATIBILITY_LEVEL, value: {{ .Values.compatibilityLevel | quote }}}
+            - {name: SCHEMA_REGISTRY_HEAP_OPTS, value: "-Xms{{ .Values.heap }} -Xmx{{ .Values.heap }}"}
+          # 모든 경로에 인증이 걸려 있어 HTTP 검사 대신 포트가 열렸는지 본다.
+          readinessProbe:
+            tcpSocket: {port: https}
+            periodSeconds: 5
+          livenessProbe:
+            tcpSocket: {port: https}
+            initialDelaySeconds: 60
+            periodSeconds: 20
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            - {name: keystore, mountPath: /etc/keystore, readOnly: true}
+            - {name: kafka-ca, mountPath: /etc/kafka-ca, readOnly: true}
+            - {name: jaas, mountPath: /etc/schema-registry/jaas, readOnly: true}
+            - {name: auth, mountPath: /etc/schema-registry/auth, readOnly: true}
+      volumes:
+        - name: tls
+          secret: {secretName: {{ .Values.tls.secret }}}
+        - name: keystore
+          emptyDir: {medium: Memory}
+        - name: kafka-ca
+          secret: {secretName: {{ required "kafka.caSecret을 지정한다" .Values.kafka.caSecret }}}
+        - name: jaas
+          configMap: {name: {{ .Release.Name }}-jaas}
+        - name: auth
+          secret: {secretName: {{ .Values.auth.secret }}}

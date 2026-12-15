@@ -1,0 +1,21 @@
+# 환경마다 다른 값은 environments/<환경>/schema-registry.values.yaml에 둔다.
+image:
+  repository: confluentinc/cp-schema-registry
+  tag: ""                              # 환경 값 파일에서 정확한 버전으로 고정한다
+service:
+  type: ClusterIP
+  port: 8081
+  nodePort: null
+kafka:
+  bootstrapServers: ""                 # TLS + SCRAM 리스너
+  userSecret: schema-registry          # 키 sasl.jaas.config (Strimzi가 만든다)
+  caSecret: ""                         # 키 ca.crt
+tls:
+  secret: schema-registry-tls          # 키 tls.crt, tls.key (cert-manager가 만든다)
+auth:
+  secret: schema-registry-auth         # 키 password.properties (scripts/secrets.sh가 만든다)
+  roles: admin
+compatibilityLevel: FULL
+heap: 256M
+resources: {}
+initResources: {}

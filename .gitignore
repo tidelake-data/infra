@@ -1,0 +1,13 @@
+# 비밀값과 로컬 접속 정보(up.sh가 만든다)
+.env
+.env.*
+!.env.example
+.local/
+
+# 도구 산출물
+__pycache__/
+.venv/
+.ruff_cache/
+.pytest_cache/
+.mypy_cache/
+.DS_Store

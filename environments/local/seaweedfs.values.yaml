@@ -1,0 +1,68 @@
+# SeaweedFS 차트 4.57.0. 로컬과 테스트 전용 오브젝트 스토리지다(운영은 S3).
+# 데이터는 emptyDir에 두어 클러스터와 함께 지운다.
+global:
+  seaweedfs:
+    # 내부 구성 요소 사이의 상호 TLS는 이번 범위 밖이다(변경 002 spec). 밖에서 붙는 S3 접속점만 TLS로 연다.
+    enableSecurity: false
+master:
+  replicas: 1
+  volumeSizeLimitMB: 100
+  volumePreallocate: false
+  defaultReplication: "000"
+  data: {type: emptyDir}
+  logs: {type: emptyDir}
+  resources:
+    requests: {cpu: 50m, memory: 64Mi}
+    limits: {cpu: 500m, memory: 256Mi}
+volume:
+  replicas: 1
+  dataDirs:
+    - name: data1
+      type: emptyDir
+      maxVolumes: 20
+  resources:
+    requests: {cpu: 50m, memory: 128Mi}
+    limits: {cpu: "1", memory: 384Mi}
+filer:
+  replicas: 1
+  defaultReplicaPlacement: "000"
+  data: {type: emptyDir}
+  logs: {type: emptyDir}
+  resources:
+    requests: {cpu: 50m, memory: 128Mi}
+    limits: {cpu: "1", memory: 384Mi}
+s3:
+  enabled: true
+  port: 8333
+  # httpsPort를 0으로 두고 인증서를 주면 8333이 TLS 전용이 된다. httpsPort를 켜면 평문 포트가 함께 남는다(INFRA-R11).
+  httpsPort: 0
+  # 평문으로 열리는 부가 포트는 닫는다.
+  lancePort: 0
+  metricsPort: 0
+  # 접근 키는 scripts/secrets.sh가 만든 Secret에서 읽는다(INFRA-R12, R14).
+  enableAuth: true
+  existingConfigSecret: seaweedfs-s3-config
+  logs: {type: emptyDir}
+  extraArgs:
+    - -cert.file=/etc/s3-tls/tls.crt
+    - -key.file=/etc/s3-tls/tls.key
+  extraVolumes: |
+    - name: s3-tls
+      secret:
+        secretName: seaweedfs-s3-tls
+  extraVolumeMounts: |
+    - name: s3-tls
+      mountPath: /etc/s3-tls
+      readOnly: true
+  readinessProbe:
+    httpGet: {path: /status, scheme: HTTPS}
+  livenessProbe:
+    httpGet: {path: /status, scheme: HTTPS}
+  service:
+    type: NodePort
+    nodePorts:
+      # kind/cluster.yaml의 호스트 포트 8333과 이어진다.
+      http: 32333
+  resources:
+    requests: {cpu: 50m, memory: 96Mi}
+    limits: {cpu: "1", memory: 256Mi}

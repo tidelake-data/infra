@@ -1,0 +1,18 @@
+# 커밋 전 빠른 검사. 관문은 CI다. 차트를 내려받는 정적 테스트는 느려서 여기서 돌리지 않는다.
+pre-commit:
+  parallel: true
+  commands:
+    ruff-format:
+      glob: "*.py"
+      run: ruff format --check {staged_files}
+    ruff-check:
+      glob: "*.py"
+      run: ruff check {staged_files}
+    shellcheck:
+      glob: "*.sh"
+      run: shellcheck {staged_files}
+    actionlint:
+      glob: ".github/workflows/*.yml"
+      run: actionlint {staged_files}
+    harness:
+      run: python3 .claude/harness/check.py

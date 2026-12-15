@@ -1,0 +1,4 @@
+# up.sh가 직접 설치하는 유일한 차트(INFRA-R10). 값은 environments/local/argocd.values.yaml에 있다.
+repo = "https://argoproj.github.io/argo-helm"
+chart = "argo-cd"
+version = "10.20.12"

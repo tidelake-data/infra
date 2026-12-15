@@ -1,0 +1,5 @@
+apiVersion: v2
+name: local-apps
+description: 로컬 환경의 구성 요소별 Application. 반영 순서는 sync wave로 정한다.
+type: application
+version: 0.1.0

@@ -1,0 +1,16 @@
+# Confluent Schema Registry 8.4.1(Kafka 4.4와 호환).
+image:
+  tag: 8.4.1
+service:
+  type: NodePort
+  # kind/cluster.yaml의 호스트 포트 8081과 이어진다.
+  nodePort: 32081
+kafka:
+  bootstrapServers: tidelake-kafka-bootstrap.kafka.svc:9093
+  caSecret: tidelake-cluster-ca-cert
+resources:
+  requests: {cpu: 100m, memory: 384Mi}
+  limits: {cpu: "1", memory: 512Mi}
+initResources:
+  requests: {cpu: 10m, memory: 16Mi}
+  limits: {cpu: 100m, memory: 32Mi}

@@ -1,0 +1,5 @@
+apiVersion: v2
+name: schema-registry
+description: Confluent Schema Registry(커뮤니티 이미지). HTTPS와 Basic 인증만 받는다.
+type: application
+version: 0.1.0

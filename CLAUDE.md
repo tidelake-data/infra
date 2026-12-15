@@ -1,0 +1,47 @@
+# infra
+
+클러스터에 무엇이 어떤 버전으로 떠 있는지의 유일한 기준이다. 지금은 로컬(kind) 환경만 있다.
+요구사항과 추적 색인은 메인 레포(`../../docs/capabilities/INFRA.md`, `../../docs/trace/INFRA.md`)에 있다.
+
+## 구조
+
+| 경로 | 내용 |
+| --- | --- |
+| `kind/cluster.yaml` | 로컬 클러스터의 노드와 호스트 포트(9094 Kafka, 8081 스키마 레지스트리, 8333 S3) |
+| `argocd/root/` | 루트 Application 하나. `up.sh`가 반영할 커밋을 넣어 설치한다 |
+| `argocd/local/` | 구성 요소별 Application과 반영 순서(sync wave) |
+| `platform/<구성 요소>/` | 기성 시스템의 선언(Kafka, 토픽, 사용자, 인증서 등) |
+| `charts/schema-registry/` | 직접 만든 스키마 레지스트리 차트 |
+| `environments/local/` | 구성 요소별 values(자원 상한, 포트, 버전) |
+| `scripts/` | `up.sh`(띄우기), `down.sh`(지우기), `secrets.sh`(로컬 Secret), `status.sh`(상태 출력) |
+| `contracts.lock` | 맞추는 `contracts`의 버전과 커밋 |
+| `tests/static/` | 선언만으로 판정하는 검사(매 PR) |
+| `tests/cluster/` | 실제 클러스터에 접속하는 검사(야간, 수동) |
+
+## 명령
+
+```bash
+./scripts/up.sh                    # 클러스터와 모든 구성 요소를 띄운다(현재 커밋이 push되어 있어야 한다)
+./scripts/down.sh                  # 클러스터와 데이터를 모두 지운다
+./scripts/status.sh                # Application과 Pod 상태를 출력한다
+uv run pytest                      # 정적 테스트(차트를 내려받는다)
+uv run pytest -m cluster           # 클러스터 테스트(up.sh로 띄우고 접속 정보를 환경변수로 올린 뒤)
+uv run mypy && ruff check . && ruff format --check . && shellcheck scripts/*.sh
+python3 .claude/harness/check.py   # 하네스 배포 파일이 고쳐지지 않았는지
+```
+
+작업을 끝내기 전에 정적 테스트와 lint를 돌리고 결과를 그대로 보고한다. 선언을 바꿨으면 클러스터 테스트도 돌린다.
+
+## 이 레포의 규칙
+
+공통 작업 규칙은 메인 레포 `CLAUDE.md`에, 구조와 적용 방식은 `.claude/rules/infra.md`에 있다. 여기에는 자주 틀리는 것만 적는다.
+
+- **클러스터에 직접 적용하지 않는다.** 구성 요소는 Argo CD가 반영한다. `kubectl apply`, `helm upgrade`를 손으로 실행하지 않고, 스크립트에도 Argo CD 설치·루트 Application·로컬 Secret 외에는 넣지 않는다(정적 테스트가 본다).
+- **선언을 바꿔 보려면 커밋하고 push한다.** Argo CD는 GitHub의 push된 커밋만 읽는다. 브랜치에 push한 뒤 `up.sh`를 다시 실행한다.
+- **모든 접속점은 TLS와 인증을 건다.** 평문 포트를 열거나 인증을 끄는 설정을 두지 않는다. 연결이 안 될 때 인증을 끄고 확인하지 않는다.
+- **비밀값을 파일에 적지 않는다.** 선언에는 Secret의 이름과 키만 참조한다. `.env.local`과 `.local/`은 `up.sh`가 만드는 로컬 접속 정보이고 읽지 않는다. 테스트는 환경변수로 받는다.
+- **버전은 정확히 고정한다.** 차트, 이미지, Kafka 버전에 범위나 `latest`를 쓰지 않는다. 올릴 때는 릴리스 노트를 확인하고 클러스터 테스트를 돌린다.
+- **모든 컨테이너에 자원 요청과 상한을 준다.** 로컬의 메모리 상한 합은 6.5GiB를 넘지 않는다.
+- **토픽과 사용자는 선언으로 관리한다.** 토픽 이름은 `contracts.lock`이 가리키는 커밋의 `topics.toml`과 같아야 한다. 토픽을 추가하면 그 토픽에 접근할 사용자의 권한도 같이 선언한다.
+- 진행 중인 변경의 작업 목록은 `docs/changes/NNN-<slug>/tasks.md`에 둔다. spec과 설계는 메인 레포에 있다.
+- `.harness.lock`에 적힌 파일(`.claude/`, `CONSTRAINTS.md`, `ruff.toml`, CI 워크플로, `lefthook.yml`)은 메인 레포에서 배포된 것이다. 여기서 고치지 않는다.

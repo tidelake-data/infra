@@ -1,0 +1,58 @@
+name: checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      CONTRACTS_DIR: ${{ github.workspace }}/_contracts
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: 계약 레포 내려받기(고정한 커밋의 토픽 정의와 비교한다)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: tidelake-data/contracts
+          path: _contracts
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v4.3.1
+      - run: uv sync --locked
+      - name: 포맷과 lint
+        run: |
+          uv run ruff format --check .
+          uv run ruff check .
+          shellcheck scripts/*.sh
+      - name: 타입 검사
+        run: uv run mypy
+      - name: 차트 lint
+        run: |
+          helm lint charts/schema-registry --values environments/local/schema-registry.values.yaml
+          helm lint argocd/root --set revision=0000000000000000000000000000000000000000
+          helm lint argocd/local --set revision=0000000000000000000000000000000000000000
+      - name: 정적 테스트(선언만으로 판정하는 요구사항)
+        run: uv run pytest
+      - name: 렌더링한 선언의 스키마 검사
+        run: |
+          uv run python -m tests.static.dump \
+            | docker run --rm -i ghcr.io/yannh/kubeconform:v0.8.0 -strict -ignore-missing-schemas -summary -
+      - name: 비밀값 탐지
+        run: docker run --rm -v "$PWD:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.30.1 dir /repo --no-banner --redact
+      - name: 하네스 배포 파일 검사
+        run: python3 .claude/harness/check.py
