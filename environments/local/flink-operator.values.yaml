@@ -1,0 +1,20 @@
+# Flink Kubernetes Operator 1.16.1. 설치된 네임스페이스(flink)의 잡을 관리한다.
+image:
+  repository: ghcr.io/apache/flink-kubernetes-operator
+  tag: "1.16.1"
+operatorPod:
+  resources:
+    requests: {cpu: 100m, memory: 384Mi}
+    limits: {cpu: "1", memory: 512Mi}
+  webhook:
+    resources:
+      requests: {cpu: 50m, memory: 192Mi}
+      limits: {cpu: 500m, memory: 256Mi}
+webhook:
+  create: true
+  keystore:
+    # 차트 기본값은 키스토어 비밀번호를 차트에 박아 둔다. scripts/secrets.sh가 만든 Secret을 쓴다(INFRA-R14).
+    useDefaultPassword: false
+    passwordSecretRef:
+      name: flink-webhook-keystore
+      key: password

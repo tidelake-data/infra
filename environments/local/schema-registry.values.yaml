@@ -7,7 +7,8 @@ service:
   nodePort: 32081
 kafka:
   bootstrapServers: tidelake-kafka-bootstrap.kafka.svc:9093
-  caSecret: tidelake-cluster-ca-cert
+  # Kafka 내부 리스너의 인증서를 발급한 로컬 CA. 인증서 Secret의 ca.crt에 들어 있다.
+  caSecret: schema-registry-tls
 resources:
   requests: {cpu: 100m, memory: 384Mi}
   limits: {cpu: "1", memory: 512Mi}

@@ -1,0 +1,23 @@
+# Flink 잡을 선언(FlinkDeployment)으로 띄우고 관리하는 오퍼레이터.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: flink-operator
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: flink
+  sources:
+    - repoURL: https://downloads.apache.org/flink/flink-kubernetes-operator-1.16.1/
+      chart: flink-kubernetes-operator
+      targetRevision: 1.16.1
+      helm:
+        valueFiles:
+          - $values/environments/local/flink-operator.values.yaml
+    {{- include "local-apps.valuesRef" . | nindent 4 }}
+  {{- include "local-apps.common" . | nindent 2 }}

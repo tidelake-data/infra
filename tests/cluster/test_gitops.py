@@ -28,6 +28,7 @@ def test_infra_r10_every_application_is_synced_and_healthy() -> None:
         "pki",
         "strimzi",
         "cloudnative-pg",
+        "flink-operator",
         "kafka",
         "catalog-db",
         "schema-registry",
