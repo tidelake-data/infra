@@ -1,0 +1,31 @@
+# 카탈로그 초기 설정. 계정의 자격 증명은 scripts/secrets.sh가 만든 Secret(polaris-principal-<이름>)에서 읽는다.
+image:
+  repository: python
+  tag: 3.14.9-alpine3.24
+polaris:
+  url: https://polaris.catalog.svc:8181
+  realm: tidelake
+  rootSecret: polaris-root            # 키 client-id, client-secret
+  caSecret: polaris-tls               # 키 ca.crt (로컬 CA)
+catalog:
+  name: lakehouse
+  baseLocation: s3://lakehouse/warehouse
+  s3Endpoint: https://seaweedfs-s3.storage.svc:8333
+  region: us-east-1
+principals:
+  # 스트리밍 잡: 네임스페이스와 테이블을 만들고 쓴다.
+  - name: streaming
+    role: streaming_writer
+    privileges: [CATALOG_MANAGE_CONTENT]
+  # 끝에서 끝 검증: 읽기만 한다.
+  - name: e2e
+    role: e2e_reader
+    privileges:
+      - TABLE_LIST
+      - TABLE_READ_PROPERTIES
+      - TABLE_READ_DATA
+      - NAMESPACE_LIST
+      - NAMESPACE_READ_PROPERTIES
+resources:
+  requests: {cpu: 20m, memory: 48Mi}
+  limits: {cpu: 500m, memory: 128Mi}

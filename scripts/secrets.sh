@@ -78,7 +78,8 @@ seaweedfs_s3_config() {
   for file in "$WORK_DIR"/*.access-key; do
     name="$(basename "$file" .access-key)"
     args+=("--from-file=$name-access-key=$file" "--from-file=$name-secret-key=$WORK_DIR/$name.secret-key")
-    while IFS= read -r namespace; do
+    # 마지막 줄에 줄바꿈이 없어도 읽는다.
+    while IFS= read -r namespace || [[ -n "$namespace" ]]; do
       [[ -z "$namespace" ]] && continue
       report "$namespace/s3-credentials-$name" \
         kubectl create secret generic "s3-credentials-$name" --namespace "$namespace" \
@@ -90,5 +91,40 @@ seaweedfs_s3_config() {
     "--from-file=seaweedfs_s3_config=$WORK_DIR/seaweedfs_s3_config" "${args[@]}"
 }
 
+# 카탈로그(Polaris)의 계정. 서버가 만든 값 대신 여기서 만든 값을 초기 설정 Job이 넣는다.
+CATALOG_PRINCIPALS=(streaming e2e)
+
+client_secret() {
+  # 인자: 네임스페이스, Secret 이름, client-id 파일, client-secret 파일
+  report "$1/$2" kubectl create secret generic "$2" --namespace "$1" \
+    "--from-file=client-id=$3" "--from-file=client-secret=$4"
+}
+
+polaris_credentials() {
+  if exists catalog polaris-root; then
+    log "catalog/polaris-root: 이미 있다"
+    return
+  fi
+  local name
+  # 토큰 서명 키. Polaris가 재시작해도 발급한 토큰이 유효하게 고정해 둔다.
+  openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$WORK_DIR/private.pem" 2>/dev/null
+  openssl pkey -in "$WORK_DIR/private.pem" -pubout -out "$WORK_DIR/public.pem" 2>/dev/null
+  report "catalog/polaris-token-broker" \
+    kubectl create secret generic polaris-token-broker --namespace catalog \
+    "--from-file=private.pem=$WORK_DIR/private.pem" "--from-file=public.pem=$WORK_DIR/public.pem"
+  for name in root "${CATALOG_PRINCIPALS[@]}"; do
+    printf '%s' "$(random 8)" >"$WORK_DIR/polaris-$name.id"
+    printf '%s' "$(random 24)" >"$WORK_DIR/polaris-$name.secret"
+  done
+  for name in "${CATALOG_PRINCIPALS[@]}"; do
+    client_secret catalog "polaris-principal-$name" "$WORK_DIR/polaris-$name.id" "$WORK_DIR/polaris-$name.secret"
+  done
+  # 스트리밍 잡이 자기 네임스페이스에서 읽는 사본
+  client_secret flink polaris-principal-streaming "$WORK_DIR/polaris-streaming.id" "$WORK_DIR/polaris-streaming.secret"
+  # 루트 계정을 마지막에 만든다. 이것이 있으면 위가 모두 끝난 것이다.
+  client_secret catalog polaris-root "$WORK_DIR/polaris-root.id" "$WORK_DIR/polaris-root.secret"
+}
+
 schema_registry_auth
 seaweedfs_s3_config
+polaris_credentials

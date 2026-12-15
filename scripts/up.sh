@@ -6,7 +6,7 @@
 #
 # 환경변수:
 #   REVISION    Argo CD가 읽을 커밋. 기본은 현재 체크아웃한 커밋
-#   UP_TIMEOUT  루트 Application 적용 뒤 준비를 기다리는 시간(초). 기본 900
+#   UP_TIMEOUT  루트 Application 적용 뒤 준비를 기다리는 시간(초). 기본 1500
 set -euo pipefail
 
 # shellcheck source=scripts/cluster.sh
@@ -14,7 +14,7 @@ source "$(dirname "$0")/cluster.sh"
 cd "$REPO_ROOT"
 
 REVISION="${REVISION:-$(git rev-parse HEAD)}"
-UP_TIMEOUT="${UP_TIMEOUT:-900}"
+UP_TIMEOUT="${UP_TIMEOUT:-1500}"
 
 chart_field() {
   awk -F'"' -v key="$1" '$1 ~ "^" key " *= *$" {print $2}' platform/argocd/chart.toml
@@ -113,6 +113,12 @@ write_connection_info() {
     echo "S3_STREAMING_SECRET_KEY=$(read_secret storage seaweedfs-s3-config streaming-secret-key)"
     echo "S3_E2E_ACCESS_KEY=$(read_secret storage seaweedfs-s3-config e2e-access-key)"
     echo "S3_E2E_SECRET_KEY=$(read_secret storage seaweedfs-s3-config e2e-secret-key)"
+    echo "CATALOG_URI=https://localhost:8181/api/catalog"
+    echo "CATALOG_WAREHOUSE=lakehouse"
+    echo "CATALOG_STREAMING_CLIENT_ID=$(read_secret catalog polaris-principal-streaming client-id)"
+    echo "CATALOG_STREAMING_CLIENT_SECRET=$(read_secret catalog polaris-principal-streaming client-secret)"
+    echo "CATALOG_E2E_CLIENT_ID=$(read_secret catalog polaris-principal-e2e client-id)"
+    echo "CATALOG_E2E_CLIENT_SECRET=$(read_secret catalog polaris-principal-e2e client-secret)"
   } >"$CONNECTION_FILE"
 }
 

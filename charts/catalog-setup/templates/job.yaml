@@ -1,0 +1,58 @@
+{{- $script := .Files.Get "files/polaris_setup.py" -}}
+{{- /* Job은 고칠 수 없으므로, 스크립트나 값이 바뀌면 이름이 바뀌어 새 Job이 돈다. */ -}}
+{{- $revision := printf "%s%s" $script (toJson .Values) | sha256sum | trunc 8 -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-script
+data:
+  polaris_setup.py: |
+    {{- $script | nindent 4 }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ .Release.Name }}-{{ $revision }}
+spec:
+  backoffLimit: 6
+  template:
+    spec:
+      restartPolicy: OnFailure
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+      containers:
+        - name: setup
+          image: {{ .Values.image.repository }}:{{ required "image.tag를 지정한다" .Values.image.tag }}
+          command: ["python3", "/opt/setup/polaris_setup.py"]
+          env:
+            - {name: POLARIS_URL, value: {{ required "polaris.url을 지정한다" .Values.polaris.url | quote }}}
+            - {name: POLARIS_REALM, value: {{ .Values.polaris.realm | quote }}}
+            - {name: POLARIS_CA_FILE, value: /etc/ca/ca.crt}
+            - {name: CATALOG_NAME, value: {{ .Values.catalog.name | quote }}}
+            - {name: CATALOG_BASE_LOCATION, value: {{ .Values.catalog.baseLocation | quote }}}
+            - {name: CATALOG_S3_ENDPOINT, value: {{ .Values.catalog.s3Endpoint | quote }}}
+            - {name: CATALOG_REGION, value: {{ .Values.catalog.region | quote }}}
+            - {name: PRINCIPALS, value: {{ toJson .Values.principals | quote }}}
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            - {name: script, mountPath: /opt/setup, readOnly: true}
+            - {name: ca, mountPath: /etc/ca, readOnly: true}
+            - {name: root, mountPath: /etc/root, readOnly: true}
+            {{- range .Values.principals }}
+            - {name: principal-{{ .name }}, mountPath: /etc/principals/{{ .name }}, readOnly: true}
+            {{- end }}
+      volumes:
+        - name: script
+          configMap: {name: {{ .Release.Name }}-script}
+        - name: ca
+          secret:
+            secretName: {{ required "polaris.caSecret을 지정한다" .Values.polaris.caSecret }}
+            items: [{key: ca.crt, path: ca.crt}]
+        - name: root
+          secret: {secretName: {{ .Values.polaris.rootSecret }}}
+        {{- range .Values.principals }}
+        - name: principal-{{ .name }}
+          secret: {secretName: polaris-principal-{{ .name }}}
+        {{- end }}

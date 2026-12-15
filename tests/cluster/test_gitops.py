@@ -22,7 +22,19 @@ def test_infra_r10_every_application_is_synced_and_healthy() -> None:
     assert listed.returncode == 0, listed.stderr
     states = {line.split()[0]: line.split()[1:] for line in listed.stdout.splitlines() if line}
 
-    expected = {"root", "cert-manager", "pki", "strimzi", "kafka", "schema-registry", "seaweedfs"}
+    expected = {
+        "root",
+        "cert-manager",
+        "pki",
+        "strimzi",
+        "cloudnative-pg",
+        "kafka",
+        "catalog-db",
+        "schema-registry",
+        "seaweedfs",
+        "polaris",
+        "catalog-setup",
+    }
     assert set(states) == expected
     assert all(state == ["Synced", "Healthy"] for state in states.values()), states
 

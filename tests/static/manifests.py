@@ -21,7 +21,7 @@ TEST_REVISION = "0000000000000000000000000000000000000000"
 Doc = dict[str, Any]
 
 # 계속 떠 있는 워크로드. 메모리 예산은 이것들의 상한 합으로 잰다.
-LONG_RUNNING = {"Deployment", "StatefulSet", "DaemonSet", "KafkaNodePool", "Kafka"}
+LONG_RUNNING = {"Deployment", "StatefulSet", "DaemonSet", "KafkaNodePool", "Kafka", "Cluster"}
 POD_TEMPLATE_KINDS = {"Deployment", "StatefulSet", "DaemonSet", "Job"}
 MEMORY_UNITS = {
     "Ki": 2**10,
@@ -108,6 +108,8 @@ def render_application(app: Doc) -> list[Doc]:
         for source in sources:
             release = source.get("helm", {}).get("releaseName", name)
             common = [release, "--namespace", namespace, *_value_args(source, workdir)]
+            if source.get("helm", {}).get("skipTests"):
+                common.append("--skip-tests")
             if "chart" in source:
                 repo, chart, version = source["repoURL"], source["chart"], source["targetRevision"]
                 if "://" not in repo or repo.startswith("oci://"):
@@ -186,6 +188,19 @@ def _strimzi_containers(doc: Doc) -> list[Container]:
     return found
 
 
+def _postgres_container(doc: Doc) -> Container:
+    """CloudNativePG가 만드는 PostgreSQL 인스턴스."""
+    spec = doc["spec"]
+    return Container(
+        owner=f"Cluster/{doc['metadata']['name']}",
+        name="postgres",
+        image=spec.get("imageName"),
+        resources=spec.get("resources") or {},
+        replicas=int(spec.get("instances", 1)),
+        long_running=True,
+    )
+
+
 def containers(docs: tuple[Doc, ...] | list[Doc]) -> list[Container]:
     """선언에서 컨테이너를 모두 뽑는다."""
     found: list[Container] = []
@@ -202,4 +217,6 @@ def containers(docs: tuple[Doc, ...] | list[Doc]) -> list[Container]:
             found += _pod_containers(job)
         elif kind in {"Kafka", "KafkaNodePool"}:
             found += _strimzi_containers(doc)
+        elif kind == "Cluster" and str(doc.get("apiVersion", "")).startswith("postgresql.cnpg.io/"):
+            found.append(_postgres_container(doc))
     return found

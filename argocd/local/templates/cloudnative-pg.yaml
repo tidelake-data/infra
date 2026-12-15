@@ -1,0 +1,23 @@
+# PostgreSQL 오퍼레이터. 카탈로그의 저장소와 5단계의 원천 DB가 쓴다.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: cloudnative-pg
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: cnpg-system
+  sources:
+    - repoURL: https://cloudnative-pg.github.io/charts
+      chart: cloudnative-pg
+      targetRevision: 0.30.0
+      helm:
+        valueFiles:
+          - $values/environments/local/cloudnative-pg.values.yaml
+    {{- include "local-apps.valuesRef" . | nindent 4 }}
+  {{- include "local-apps.common" . | nindent 2 }}

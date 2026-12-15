@@ -1,0 +1,43 @@
+# Polaris realm과 루트 계정을 만든다. 이미 만들어진 realm이면 아무것도 바꾸지 않고 성공으로 끝난다.
+# 루트 계정의 값은 scripts/secrets.sh가 만든 Secret에서 읽는다(INFRA-R14).
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: polaris-bootstrap
+  namespace: catalog
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  backoffLimit: 6
+  template:
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: bootstrap
+          image: apache/polaris-admin-tool:1.9.1
+          args: ["bootstrap", "--realm", "tidelake", "--credential", "tidelake,$(ROOT_ID),$(ROOT_SECRET)"]
+          env:
+            - {name: polaris.persistence.type, value: relational-jdbc}
+            - name: quarkus.datasource.username
+              valueFrom: {secretKeyRef: {name: polaris-pg-app, key: username}}
+            - name: quarkus.datasource.password
+              valueFrom: {secretKeyRef: {name: polaris-pg-app, key: password}}
+            - name: quarkus.datasource.jdbc.url
+              valueFrom: {secretKeyRef: {name: polaris-pg-app, key: jdbc-uri}}
+            # 서버 인증서를 PostgreSQL 클러스터의 CA로 검증한다.
+            - {name: quarkus.datasource.jdbc.additional-jdbc-properties.sslmode, value: verify-ca}
+            - {name: quarkus.datasource.jdbc.additional-jdbc-properties.sslrootcert, value: /etc/polaris/pg-ca/ca.crt}
+            - name: ROOT_ID
+              valueFrom: {secretKeyRef: {name: polaris-root, key: client-id}}
+            - name: ROOT_SECRET
+              valueFrom: {secretKeyRef: {name: polaris-root, key: client-secret}}
+          resources:
+            requests: {cpu: 50m, memory: 256Mi}
+            limits: {cpu: "1", memory: 512Mi}
+          volumeMounts:
+            - {name: pg-ca, mountPath: /etc/polaris/pg-ca, readOnly: true}
+      volumes:
+        - name: pg-ca
+          secret:
+            secretName: polaris-pg-ca
+            items: [{key: ca.crt, path: ca.crt}]

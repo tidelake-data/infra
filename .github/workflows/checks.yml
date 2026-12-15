@@ -44,6 +44,7 @@ jobs:
       - name: 차트 lint
         run: |
           helm lint charts/schema-registry --values environments/local/schema-registry.values.yaml
+          helm lint charts/catalog-setup --values environments/local/catalog-setup.values.yaml
           helm lint argocd/root --set revision=0000000000000000000000000000000000000000
           helm lint argocd/local --set revision=0000000000000000000000000000000000000000
       - name: 정적 테스트(선언만으로 판정하는 요구사항)

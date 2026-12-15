@@ -41,3 +41,25 @@ spec:
     name: local-ca
     kind: ClusterIssuer
     group: cert-manager.io
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: polaris-tls
+  namespace: catalog
+spec:
+  secretName: polaris-tls
+  privateKey:
+    encoding: PKCS8
+  dnsNames:
+    - localhost
+    - polaris
+    - polaris.catalog
+    - polaris.catalog.svc
+    - polaris.catalog.svc.cluster.local
+  ipAddresses:
+    - 127.0.0.1
+  issuerRef:
+    name: local-ca
+    kind: ClusterIssuer
+    group: cert-manager.io

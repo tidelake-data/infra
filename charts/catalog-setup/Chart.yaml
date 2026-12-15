@@ -1,0 +1,5 @@
+apiVersion: v2
+name: catalog-setup
+description: Polaris에 카탈로그, 계정, 역할, 권한을 만드는 Job. 다시 실행해도 결과가 같다.
+type: application
+version: 0.1.0
