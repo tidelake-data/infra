@@ -11,15 +11,19 @@ from tests.cluster.conftest import run
 KUBECONFIG = {"KUBECONFIG": ".local/kubeconfig"}
 
 
+OWNED_PODS = (
+    "jsonpath={range .items[*]}{.metadata.uid} {.metadata.ownerReferences[0].kind}{'\\n'}{end}"
+)
+
+
 def pod_uids() -> set[str]:
+    """계속 떠 있는 워크로드의 Pod. 한 번 돌고 끝나는 Job의 Pod는 뺀다."""
     listed = run(
-        "kubectl", "get", "pods", "--all-namespaces",
-        "--field-selector", "status.phase=Running",
-        "--output", "jsonpath={.items[*].metadata.uid}",
-        env=KUBECONFIG,
-    )  # fmt: skip
+        "kubectl", "get", "pods", "--all-namespaces", "--output", OWNED_PODS, env=KUBECONFIG
+    )
     assert listed.returncode == 0, listed.stderr
-    return set(listed.stdout.split())
+    pairs = [line.split() for line in listed.stdout.splitlines() if line.strip()]
+    return {pair[0] for pair in pairs if pair[1:] != ["Job"]}
 
 
 @pytest.mark.lifecycle

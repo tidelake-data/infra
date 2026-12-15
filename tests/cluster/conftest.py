@@ -23,6 +23,8 @@ class Connection:
     s3_endpoint: str
     s3_access_key: str
     s3_secret_key: str
+    s3_streaming: tuple[str, str]
+    s3_e2e: tuple[str, str]
 
 
 @pytest.fixture(scope="session")
@@ -40,6 +42,8 @@ def connection() -> Connection:
         s3_endpoint=env["S3_ENDPOINT"],
         s3_access_key=env["S3_ACCESS_KEY"],
         s3_secret_key=env["S3_SECRET_KEY"],
+        s3_streaming=(env["S3_STREAMING_ACCESS_KEY"], env["S3_STREAMING_SECRET_KEY"]),
+        s3_e2e=(env["S3_E2E_ACCESS_KEY"], env["S3_E2E_SECRET_KEY"]),
     )
 
 

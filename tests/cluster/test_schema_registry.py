@@ -7,7 +7,7 @@ from collections.abc import Iterator
 import httpx
 import pytest
 
-from tests.cluster.conftest import Connection
+from tests.cluster.conftest import Connection, run
 
 pytestmark = pytest.mark.cluster
 
@@ -88,3 +88,24 @@ def test_infra_r12_wrong_or_missing_credentials_are_rejected(
     )
 
     assert response.status_code == 401
+
+
+def test_ingest_r7_contract_schema_is_registered_under_the_topic_subject(
+    registry: httpx.Client, behavior_schema: str
+) -> None:
+    """[INGEST-R7] 띄운 뒤 주제 `<토픽>-value`의 최신 스키마가 고정한 계약의 스키마와 같다."""
+    latest = registry.get("/subjects/commerce.behavior.v1-value/versions/latest")
+
+    assert latest.status_code == 200, latest.text
+    assert json.loads(latest.json()["schema"]) == json.loads(behavior_schema)
+
+
+def test_ingest_r7_registering_again_adds_no_version(registry: httpx.Client) -> None:
+    """[INGEST-R7] 등록 명령을 다시 실행해도 버전이 늘지 않는다."""
+    versions = "/subjects/commerce.behavior.v1-value/versions"
+    before = registry.get(versions).json()
+
+    result = run("./scripts/register-schemas.sh")
+
+    assert result.returncode == 0, result.stderr
+    assert registry.get(versions).json() == before
