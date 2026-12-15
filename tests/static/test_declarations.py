@@ -60,8 +60,8 @@ def test_infra_r18_behavior_topic_takes_its_timestamps_from_the_broker() -> None
     assert config["message.timestamp.type"] == "LogAppendTime"
 
 
-def test_infra_r13_only_streaming_may_write_the_quarantine_topic() -> None:
-    """[INFRA-R13] 격리 토픽에 쓸 수 있는 것은 streaming뿐이고, 읽기 권한은 아무에게도 없다."""
+def test_infra_r13_quarantine_topic_is_written_by_streaming_and_read_by_e2e() -> None:
+    """[INFRA-R13] 격리 토픽에 쓸 수 있는 것은 streaming뿐이고, 읽을 수 있는 것은 e2e뿐이다."""
     grants: dict[str, set[str]] = {}
     for doc in manifests.rendered():
         if doc.get("kind") != "KafkaUser":
@@ -70,7 +70,7 @@ def test_infra_r13_only_streaming_may_write_the_quarantine_topic() -> None:
             if acl["resource"].get("name") == "commerce.behavior.dlq.v1":
                 grants.setdefault(doc["metadata"]["name"], set()).update(acl["operations"])
 
-    assert grants == {"streaming": {"Write", "Describe"}}
+    assert grants == {"streaming": {"Write", "Describe"}, "e2e": {"Read", "Describe"}}
 
 
 def test_infra_r8_every_container_declares_requests_and_limits() -> None:

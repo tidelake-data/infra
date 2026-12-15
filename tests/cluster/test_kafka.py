@@ -9,11 +9,13 @@ from typing import Any
 
 import pytest
 from confluent_kafka import (
+    OFFSET_BEGINNING,
     TIMESTAMP_LOG_APPEND_TIME,
     Consumer,
     KafkaError,
     KafkaException,
     Producer,
+    TopicPartition,
 )
 from confluent_kafka.admin import AdminClient
 
@@ -165,15 +167,45 @@ def test_infra_r13_undeclared_topic_is_not_accessible(connection: Connection, us
     assert error is not None
 
 
-def test_infra_r13_only_streaming_can_write_the_quarantine_topic(connection: Connection) -> None:
-    """[INFRA-R13] 격리 토픽에는 streaming만 쓸 수 있다."""
+def read_quarantine(config: dict[str, Any], wanted: bytes, seconds: float = 30) -> bool:
+    """격리 토픽의 파티션을 직접 지정해 처음부터 읽고 wanted가 있는지 돌려준다."""
+    consumer = Consumer({**config, "group.id": "unused", "enable.auto.commit": False})
+    try:
+        partitions = consumer.list_topics(DLQ_TOPIC, timeout=10).topics[DLQ_TOPIC].partitions
+        consumer.assign(
+            [TopicPartition(DLQ_TOPIC, number, OFFSET_BEGINNING) for number in partitions]
+        )
+        deadline = time.monotonic() + seconds
+        while time.monotonic() < deadline:
+            message = consumer.poll(1.0)
+            if message is None:
+                continue
+            if message.error() is not None:
+                return False
+            if message.value() == wanted:
+                return True
+        return False
+    finally:
+        consumer.close()
+
+
+def test_infra_r13_quarantine_topic_is_written_by_streaming_and_read_by_e2e(
+    connection: Connection,
+) -> None:
+    """[INFRA-R13] 격리 토픽에는 streaming만 쓸 수 있고 e2e만 읽을 수 있다."""
     value = f"r13-dlq-{uuid.uuid4().hex}".encode()
+    e2e = client_config(connection, "e2e", connection.e2e_password)
 
     assert produce(streaming(connection), DLQ_TOPIC, value) is None
-    denied = produce(loadgen(connection), DLQ_TOPIC, value)
+    refused_loadgen = produce(loadgen(connection), DLQ_TOPIC, value)
+    refused_e2e = produce(e2e, DLQ_TOPIC, value)
 
-    assert denied is not None
-    assert denied.code() == KafkaError.TOPIC_AUTHORIZATION_FAILED
+    assert refused_loadgen is not None
+    assert refused_loadgen.code() == KafkaError.TOPIC_AUTHORIZATION_FAILED
+    assert refused_e2e is not None
+    assert refused_e2e.code() == KafkaError.TOPIC_AUTHORIZATION_FAILED
+    assert read_quarantine(e2e, value)
+    assert not read_quarantine(loadgen(connection), value, seconds=10)
 
 
 def test_infra_r18_broker_stamps_the_time_it_received_the_message(connection: Connection) -> None:

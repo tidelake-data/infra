@@ -101,6 +101,7 @@ write_connection_info() {
     echo "KAFKA_CA_FILE=$LOCAL_DIR/ca/kafka-ca.crt"
     echo "KAFKA_LOADGEN_PASSWORD=$(read_secret kafka loadgen password)"
     echo "KAFKA_STREAMING_PASSWORD=$(read_secret kafka streaming password)"
+    echo "KAFKA_E2E_PASSWORD=$(read_secret kafka e2e password)"
     echo "LOCAL_CA_FILE=$LOCAL_DIR/ca/local-ca.crt"
     echo "SCHEMA_REGISTRY_URL=https://localhost:8081"
     echo "SCHEMA_REGISTRY_USER=admin"
