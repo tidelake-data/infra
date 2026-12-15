@@ -169,7 +169,7 @@ def test_infra_r13_undeclared_topic_is_not_accessible(connection: Connection, us
 
 def read_quarantine(config: dict[str, Any], wanted: bytes, seconds: float = 30) -> bool:
     """격리 토픽의 파티션을 직접 지정해 처음부터 읽고 wanted가 있는지 돌려준다."""
-    consumer = Consumer({**config, "group.id": "unused", "enable.auto.commit": False})
+    consumer = Consumer({**config, "group.id": "e2e-cluster-test", "enable.auto.commit": False})
     try:
         partitions = consumer.list_topics(DLQ_TOPIC, timeout=10).topics[DLQ_TOPIC].partitions
         consumer.assign(
@@ -178,11 +178,8 @@ def read_quarantine(config: dict[str, Any], wanted: bytes, seconds: float = 30) 
         deadline = time.monotonic() + seconds
         while time.monotonic() < deadline:
             message = consumer.poll(1.0)
-            if message is None:
-                continue
-            if message.error() is not None:
-                return False
-            if message.value() == wanted:
+            # 오류는 건너뛰고 제한 시간까지 기다린다. 권한이 없으면 끝까지 받지 못한다.
+            if message is not None and message.error() is None and message.value() == wanted:
                 return True
         return False
     finally:
