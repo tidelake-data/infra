@@ -188,6 +188,23 @@ def _strimzi_containers(doc: Doc) -> list[Container]:
     return found
 
 
+def _flink_containers(doc: Doc) -> list[Container]:
+    """Flink 오퍼레이터가 만드는 JobManager와 TaskManager, 그리고 Pod 틀의 초기화 컨테이너."""
+    spec = doc["spec"]
+    owner = f"FlinkDeployment/{doc['metadata']['name']}"
+    found = []
+    for role in ("jobManager", "taskManager"):
+        settings = spec.get(role) or {}
+        resources = settings.get("resources") or {}
+        replicas = int(settings.get("replicas", 1))
+        found.append(Container(owner, role, spec.get("image"), resources, replicas, True))
+    pod = (spec.get("podTemplate") or {}).get("spec", {})
+    for init in pod.get("initContainers", []):
+        resources = init.get("resources") or {}
+        found.append(Container(owner, init["name"], init.get("image"), resources, 1, False))
+    return found
+
+
 def _postgres_container(doc: Doc) -> Container:
     """CloudNativePG가 만드는 PostgreSQL 인스턴스."""
     spec = doc["spec"]
@@ -217,6 +234,8 @@ def containers(docs: tuple[Doc, ...] | list[Doc]) -> list[Container]:
             found += _pod_containers(job)
         elif kind in {"Kafka", "KafkaNodePool"}:
             found += _strimzi_containers(doc)
+        elif kind == "FlinkDeployment":
+            found += _flink_containers(doc)
         elif kind == "Cluster" and str(doc.get("apiVersion", "")).startswith("postgresql.cnpg.io/"):
             found.append(_postgres_container(doc))
     return found

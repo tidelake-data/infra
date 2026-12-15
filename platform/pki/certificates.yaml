@@ -88,3 +88,19 @@ spec:
     name: local-ca
     kind: ClusterIssuer
     group: cert-manager.io
+---
+# 스트리밍 잡이 신뢰할 로컬 CA를 flink 네임스페이스에 두려는 인증서다. 발급된 Secret의 ca.crt를 잡이 읽는다.
+# 인증서와 키 자체는 쓰지 않는다.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: streaming-local-ca
+  namespace: flink
+spec:
+  secretName: streaming-local-ca
+  commonName: streaming
+  usages: [client auth]
+  issuerRef:
+    name: local-ca
+    kind: ClusterIssuer
+    group: cert-manager.io

@@ -1,0 +1,4 @@
+# 직접 만든 서비스의 이미지 태그(커밋 해시). 배포는 이 파일을 바꾸는 PR이다.
+images:
+  # tidelake-data/streaming
+  streaming: a2e4e3fa68c3b69cba8900cd0e0f3d67a2ccfd8c

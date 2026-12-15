@@ -26,6 +26,13 @@ metadata:
 spec:
   authentication:
     type: scram-sha-512
+    # 잡이 다른 네임스페이스(flink)에서 돌아 Strimzi가 만든 Secret을 읽지 못한다.
+    # scripts/secrets.sh가 같은 비밀번호를 두 네임스페이스에 만들어 두고 여기서 그것을 쓴다.
+    password:
+      valueFrom:
+        secretKeyRef:
+          name: kafka-user-streaming
+          key: password
   authorization:
     type: simple
     acls:

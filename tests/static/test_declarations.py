@@ -157,3 +157,39 @@ def test_infra_r14_our_charts_render_no_secret_values() -> None:
     ]
 
     assert offenders == []
+
+
+def flink_deployments() -> list[manifests.Doc]:
+    found = [doc for doc in manifests.rendered() if doc.get("kind") == "FlinkDeployment"]
+    assert found, "FlinkDeployment 선언이 없다"
+    return found
+
+
+def test_infra_r16_streaming_job_image_is_pinned_to_a_commit() -> None:
+    """[INFRA-R16] 스트리밍 잡의 이미지 태그는 streaming 레포의 40자 커밋 해시다."""
+    for deployment in flink_deployments():
+        repository, _, tag = deployment["spec"]["image"].rpartition(":")
+        assert repository == "ghcr.io/tidelake-data/streaming"
+        assert re.fullmatch(r"[0-9a-f]{40}", tag), deployment["spec"]["image"]
+
+
+def test_infra_r16_streaming_job_survives_restarts_without_losing_position() -> None:
+    """[INFRA-R16] 잡은 상태를 오브젝트 스토리지에 두고 마지막 상태에서 이어 간다."""
+    for deployment in flink_deployments():
+        config = deployment["spec"]["flinkConfiguration"]
+        assert config["execution.checkpointing.dir"].startswith("s3://flink-state/")
+        assert config["high-availability.storageDir"].startswith("s3://flink-state/")
+        assert deployment["spec"]["job"]["upgradeMode"] == "last-state"
+
+
+def test_infra_r14_streaming_job_reads_every_credential_from_secrets() -> None:
+    """[INFRA-R14] 잡의 비밀번호와 키는 모두 Secret 참조이고 값이 선언에 없다."""
+    sensitive = re.compile(r"PASSWORD|SECRET|ACCESS_KEY|CLIENT_ID")
+    for deployment in flink_deployments():
+        pod = deployment["spec"]["podTemplate"]["spec"]
+        env = [entry for container in pod["containers"] for entry in container.get("env", [])]
+        guarded = [entry for entry in env if sensitive.search(entry["name"])]
+        assert guarded, "비밀값 환경변수가 없다"
+        for entry in guarded:
+            assert "value" not in entry, entry["name"]
+            assert "secretKeyRef" in entry["valueFrom"], entry["name"]

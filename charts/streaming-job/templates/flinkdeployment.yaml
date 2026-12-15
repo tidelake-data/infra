@@ -1,0 +1,83 @@
+{{- $tag := required "images.streaming(커밋 해시)을 지정한다" .Values.images.streaming -}}
+{{- $image := printf "%s:%s" .Values.image.repository $tag -}}
+{{- $state := printf "s3://%s/%s" .Values.state.bucket .Release.Name -}}
+apiVersion: flink.apache.org/v1beta1
+kind: FlinkDeployment
+metadata:
+  name: {{ .Release.Name }}
+spec:
+  image: {{ $image }}
+  flinkVersion: v2_3
+  serviceAccount: flink
+  flinkConfiguration:
+    taskmanager.numberOfTaskSlots: {{ .Values.parallelism | quote }}
+    # 체크포인트와 고가용성 상태를 오브젝트 스토리지에 둔다. Pod가 죽어도 마지막 상태에서 이어 간다.
+    execution.checkpointing.dir: {{ $state }}/checkpoints
+    execution.checkpointing.savepoint-dir: {{ $state }}/savepoints
+    high-availability.type: kubernetes
+    high-availability.storageDir: {{ $state }}/ha
+    s3.endpoint: {{ required "s3.endpoint를 지정한다" .Values.s3.endpoint }}
+    s3.path-style-access: "true"
+    # 신뢰할 CA를 더한 저장소를 쓴다. 전체 JVM 옵션(env.java.opts.all)은 Flink의 기본값이 있어 건드리지 않는다.
+    env.java.opts.jobmanager: -Djavax.net.ssl.trustStore=/opt/trust/cacerts
+    env.java.opts.taskmanager: -Djavax.net.ssl.trustStore=/opt/trust/cacerts
+  podTemplate:
+    spec:
+      initContainers:
+        # JVM 기본 신뢰 저장소를 복사해 로컬 CA를 더한다.
+        - name: truststore
+          image: {{ $image }}
+          command:
+            - sh
+            - -c
+            - |
+              set -eu
+              java_home="$(dirname "$(dirname "$(readlink -f "$(command -v java)")")")"
+              cp "$java_home/lib/security/cacerts" /opt/trust/cacerts
+              chmod u+w /opt/trust/cacerts
+              keytool -importcert -noprompt -keystore /opt/trust/cacerts -storepass changeit \
+                -alias tidelake-local-ca -file /etc/local-ca/ca.crt
+          resources:
+            {{- toYaml .Values.truststoreResources | nindent 12 }}
+          volumeMounts:
+            - {name: local-ca, mountPath: /etc/local-ca, readOnly: true}
+            - {name: trust, mountPath: /opt/trust}
+      containers:
+        # 오퍼레이터가 이 이름의 컨테이너에 Flink를 띄운다. 이름을 바꾸지 않는다.
+        - name: flink-main-container
+          env:
+            {{- range $name, $value := .Values.env }}
+            - {name: {{ $name }}, value: {{ $value | quote }}}
+            {{- end }}
+            {{- range $name, $ref := .Values.secretEnv }}
+            - name: {{ $name }}
+              valueFrom: {secretKeyRef: {name: {{ $ref.secret }}, key: {{ $ref.key }}}}
+            {{- end }}
+            # 체크포인트용 S3 파일 시스템은 AWS의 표준 환경변수에서 키를 읽는다.
+            - name: AWS_ACCESS_KEY_ID
+              valueFrom: {secretKeyRef: {name: {{ required "s3.credentialsSecret을 지정한다" .Values.s3.credentialsSecret }}, key: access-key}}
+            - name: AWS_SECRET_ACCESS_KEY
+              valueFrom: {secretKeyRef: {name: {{ .Values.s3.credentialsSecret }}, key: secret-key}}
+            - {name: AWS_REGION, value: {{ .Values.s3.region | quote }}}
+          volumeMounts:
+            - {name: trust, mountPath: /opt/trust, readOnly: true}
+      volumes:
+        - name: local-ca
+          secret:
+            secretName: {{ required "caSecret을 지정한다" .Values.caSecret }}
+            items: [{key: ca.crt, path: ca.crt}]
+        - name: trust
+          emptyDir: {}
+  jobManager:
+    resources:
+      {{- toYaml .Values.jobManager.resources | nindent 6 }}
+  taskManager:
+    replicas: {{ .Values.taskManager.replicas }}
+    resources:
+      {{- toYaml .Values.taskManager.resources | nindent 6 }}
+  job:
+    jarURI: local://{{ required "jar 경로를 지정한다" .Values.jar }}
+    parallelism: {{ .Values.parallelism }}
+    # 선언이 바뀌어 다시 띄울 때도 마지막 체크포인트에서 이어 간다.
+    upgradeMode: last-state
+    state: running

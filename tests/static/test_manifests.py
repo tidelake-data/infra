@@ -95,3 +95,33 @@ def test_containers_reads_cloudnative_pg_clusters() -> None:
         ("Cluster/db", "example/postgres:18.0", 2, True)
     ]
     assert found[0].memory_limit_bytes == 512 * 2**20
+
+
+def test_containers_reads_flink_deployments() -> None:
+    init = {
+        "name": "truststore",
+        "image": "example/job:abc",
+        "resources": {"limits": {"memory": "64Mi"}},
+    }
+    deployment = {
+        "kind": "FlinkDeployment",
+        "metadata": {"name": "job"},
+        "spec": {
+            "image": "example/job:abc",
+            "podTemplate": {"spec": {"initContainers": [init]}},
+            "jobManager": {"resources": {"limits": {"memory": "1Gi"}}},
+            "taskManager": {"replicas": 2, "resources": {"limits": {"memory": "2Gi"}}},
+        },
+    }
+
+    found = manifests.containers([deployment])
+
+    by_name = {c.name: c for c in found}
+    assert by_name["jobManager"].image == "example/job:abc"
+    assert by_name["jobManager"].replicas == 1
+    assert by_name["taskManager"].replicas == 2
+    assert by_name["taskManager"].memory_limit_bytes == 2 * 2**30
+    assert by_name["jobManager"].long_running
+    assert by_name["taskManager"].long_running
+    assert not by_name["truststore"].long_running
+    assert by_name["truststore"].resources == {"limits": {"memory": "64Mi"}}
