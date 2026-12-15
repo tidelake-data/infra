@@ -44,6 +44,35 @@ def test_infra_r4_declared_topics_match_the_pinned_contract() -> None:
     assert declared == expected
 
 
+def kafka_topics() -> dict[str, dict[str, object]]:
+    return {
+        doc["spec"].get("topicName", doc["metadata"]["name"]): doc["spec"]
+        for doc in manifests.rendered()
+        if doc.get("kind") == "KafkaTopic"
+    }
+
+
+def test_infra_r18_behavior_topic_takes_its_timestamps_from_the_broker() -> None:
+    """[INFRA-R18] 행동 이벤트 토픽의 기록 시각은 브로커가 받은 시각이다(LogAppendTime)."""
+    config = kafka_topics()["commerce.behavior.v1"]["config"]
+
+    assert isinstance(config, dict)
+    assert config["message.timestamp.type"] == "LogAppendTime"
+
+
+def test_infra_r13_only_streaming_may_write_the_quarantine_topic() -> None:
+    """[INFRA-R13] 격리 토픽에 쓸 수 있는 것은 streaming뿐이고, 읽기 권한은 아무에게도 없다."""
+    grants: dict[str, set[str]] = {}
+    for doc in manifests.rendered():
+        if doc.get("kind") != "KafkaUser":
+            continue
+        for acl in doc["spec"]["authorization"]["acls"]:
+            if acl["resource"].get("name") == "commerce.behavior.dlq.v1":
+                grants.setdefault(doc["metadata"]["name"], set()).update(acl["operations"])
+
+    assert grants == {"streaming": {"Write", "Describe"}}
+
+
 def test_infra_r8_every_container_declares_requests_and_limits() -> None:
     """[INFRA-R8] 모든 컨테이너에 자원 요청과 상한(메모리 포함)이 있다."""
     found = manifests.containers(manifests.rendered())

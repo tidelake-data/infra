@@ -31,6 +31,9 @@ spec:
     acls:
       - resource: {type: topic, name: commerce.behavior.v1, patternType: literal}
         operations: [Read, Describe]
+      # 걸러 낸 이벤트를 격리 토픽에 쓴다. 읽을 권한은 주지 않는다.
+      - resource: {type: topic, name: commerce.behavior.dlq.v1, patternType: literal}
+        operations: [Write, Describe]
       - resource: {type: group, name: streaming-, patternType: prefix}
         operations: [Read, Describe]
 ---

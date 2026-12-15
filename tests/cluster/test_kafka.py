@@ -1,11 +1,20 @@
-"""호스트에서 Kafka에 접속해 송수신, 암호화, 인증, 권한을 검증한다(INFRA-R5, R11, R12, R13)."""
+"""호스트에서 Kafka에 접속해 송수신, 암호화, 인증, 권한, 기록 시각을 검증한다.
+
+INFRA-R5, R11, R12, R13, R18.
+"""
 
 import time
 import uuid
 from typing import Any
 
 import pytest
-from confluent_kafka import Consumer, KafkaError, KafkaException, Producer
+from confluent_kafka import (
+    TIMESTAMP_LOG_APPEND_TIME,
+    Consumer,
+    KafkaError,
+    KafkaException,
+    Producer,
+)
 from confluent_kafka.admin import AdminClient
 
 from tests.cluster.conftest import Connection
@@ -13,6 +22,7 @@ from tests.cluster.conftest import Connection
 pytestmark = pytest.mark.cluster
 
 TOPIC = "commerce.behavior.v1"
+DLQ_TOPIC = "commerce.behavior.dlq.v1"
 DENIED = {KafkaError.TOPIC_AUTHORIZATION_FAILED, KafkaError.GROUP_AUTHORIZATION_FAILED}
 
 
@@ -153,3 +163,56 @@ def test_infra_r13_undeclared_topic_is_not_accessible(connection: Connection, us
     error = produce(config, "undeclared.topic.v1", b"r13-undeclared")
 
     assert error is not None
+
+
+def test_infra_r13_only_streaming_can_write_the_quarantine_topic(connection: Connection) -> None:
+    """[INFRA-R13] 격리 토픽에는 streaming만 쓸 수 있다."""
+    value = f"r13-dlq-{uuid.uuid4().hex}".encode()
+
+    assert produce(streaming(connection), DLQ_TOPIC, value) is None
+    denied = produce(loadgen(connection), DLQ_TOPIC, value)
+
+    assert denied is not None
+    assert denied.code() == KafkaError.TOPIC_AUTHORIZATION_FAILED
+
+
+def test_infra_r18_broker_stamps_the_time_it_received_the_message(connection: Connection) -> None:
+    """[INFRA-R18] 생산자가 과거 시각을 붙여 보내도 기록 시각은 브로커가 받은 시각이다."""
+    value = f"r18-{uuid.uuid4().hex}".encode()
+    sent_at_ms = int(time.time() * 1000)
+    outcome: list[KafkaError | None] = []
+    producer = Producer({**loadgen(connection), "message.timeout.ms": 15000})
+    # 하루 전 시각을 붙여 보낸다.
+    producer.produce(
+        TOPIC,
+        key=b"user-1",
+        value=value,
+        timestamp=sent_at_ms - 86_400_000,
+        on_delivery=lambda err, _msg: outcome.append(err),
+    )
+    producer.flush(20)
+    assert outcome == [None]
+
+    consumer = Consumer(
+        {
+            **streaming(connection),
+            "group.id": f"streaming-test-{uuid.uuid4().hex[:8]}",
+            "auto.offset.reset": "earliest",
+        }
+    )
+    recorded: tuple[int, int] | None = None
+    try:
+        consumer.subscribe([TOPIC])
+        deadline = time.monotonic() + 30
+        while recorded is None and time.monotonic() < deadline:
+            message = consumer.poll(1.0)
+            if message is not None and message.error() is None and message.value() == value:
+                recorded = message.timestamp()
+    finally:
+        consumer.close()
+
+    assert recorded is not None
+    kind, recorded_ms = recorded
+    assert kind == TIMESTAMP_LOG_APPEND_TIME
+    # 브로커와 이 장비의 시계 차이를 1분까지 봐준다.
+    assert abs(recorded_ms - sent_at_ms) < 60_000
