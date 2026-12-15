@@ -16,6 +16,7 @@ class Connection:
     kafka_ca: str
     loadgen_password: str
     streaming_password: str
+    e2e_password: str
     local_ca: str
     registry_url: str
     registry_user: str
@@ -35,6 +36,7 @@ def connection() -> Connection:
         kafka_ca=env["KAFKA_CA_FILE"],
         loadgen_password=env["KAFKA_LOADGEN_PASSWORD"],
         streaming_password=env["KAFKA_STREAMING_PASSWORD"],
+        e2e_password=env["KAFKA_E2E_PASSWORD"],
         local_ca=env["LOCAL_CA_FILE"],
         registry_url=env["SCHEMA_REGISTRY_URL"],
         registry_user=env["SCHEMA_REGISTRY_USER"],

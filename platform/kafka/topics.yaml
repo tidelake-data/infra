@@ -12,3 +12,21 @@ spec:
   replicas: 1
   config:
     retention.ms: 86400000
+    # 기록 시각을 브로커가 받은 시각으로 찍는다(INFRA-R18). 생산자가 보낸 시각은 버린다.
+    # silver가 이 시각과 발생 시각의 차이로 지연과 미래 시각을 판정하므로 생산자의 시계에 맡길 수 없다.
+    message.timestamp.type: LogAppendTime
+---
+# 걸러 낸 행동 이벤트(DLQ). 드물게 들어오고 순서가 필요 없어 파티션을 적게 둔다.
+# 사람이 보고 조치할 시간을 두려고 원본 토픽보다 오래 둔다(7일).
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaTopic
+metadata:
+  name: commerce.behavior.dlq.v1
+  namespace: kafka
+  labels:
+    strimzi.io/cluster: tidelake
+spec:
+  partitions: 3
+  replicas: 1
+  config:
+    retention.ms: 604800000
