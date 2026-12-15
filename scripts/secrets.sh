@@ -20,7 +20,7 @@ report() {
   set -e
   if ((status == 0)); then
     log "$name: 만들었다"
-  elif grep -q "AlreadyExists" <<<"$output"; then
+  elif grep -qi "already exists" <<<"$output"; then
     log "$name: 이미 있다"
   else
     log "$name: 실패"
