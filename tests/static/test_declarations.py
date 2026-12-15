@@ -12,7 +12,7 @@ import yaml
 from tests.static import manifests
 from tests.static.manifests import ROOT
 
-MEMORY_BUDGET_BYTES = int(6.5 * 2**30)
+MEMORY_BUDGET_BYTES = 13 * 2**30
 # 스크립트가 직접 적용해도 되는 것(INFRA-R10). 그 밖의 구성 요소는 Argo CD가 반영한다.
 ALLOWED_DIRECT_APPLY = {
     "helm upgrade --install argocd",

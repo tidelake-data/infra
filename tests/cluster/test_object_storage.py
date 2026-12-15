@@ -78,3 +78,63 @@ def test_infra_r12_anonymous_request_is_rejected(connection: Connection) -> None
         s3_client(connection, config=anonymous).list_buckets()
 
     assert raised.value.response["ResponseMetadata"]["HTTPStatusCode"] == 403
+
+
+def as_identity(connection: Connection, keys: tuple[str, str]) -> Any:
+    return s3_client(connection, aws_access_key_id=keys[0], aws_secret_access_key=keys[1])
+
+
+def status_of(error: pytest.ExceptionInfo[ClientError]) -> int:
+    return int(error.value.response["ResponseMetadata"]["HTTPStatusCode"])
+
+
+@pytest.mark.parametrize("bucket", ["lakehouse", "flink-state"])
+def test_infra_r17_streaming_reads_and_writes_its_buckets(
+    connection: Connection, bucket: str
+) -> None:
+    """[INFRA-R17] 스트리밍 잡의 키는 자기 버킷에 쓰고 읽을 수 있다."""
+    s3 = as_identity(connection, connection.s3_streaming)
+    key = f"check/{uuid.uuid4().hex}"
+    body = uuid.uuid4().bytes
+    try:
+        s3.put_object(Bucket=bucket, Key=key, Body=body)
+
+        assert s3.get_object(Bucket=bucket, Key=key)["Body"].read() == body
+    finally:
+        s3_client(connection).delete_object(Bucket=bucket, Key=key)
+
+
+def test_infra_r17_streaming_cannot_touch_other_buckets(connection: Connection) -> None:
+    """[INFRA-R17] 스트리밍 잡의 키로 허용되지 않은 버킷에는 쓰지도 읽지도 못한다."""
+    admin = s3_client(connection)
+    bucket = f"test-{uuid.uuid4().hex[:12]}"
+    admin.create_bucket(Bucket=bucket)
+    admin.put_object(Bucket=bucket, Key="object", Body=b"other")
+    s3 = as_identity(connection, connection.s3_streaming)
+    try:
+        with pytest.raises(ClientError) as on_read:
+            s3.get_object(Bucket=bucket, Key="object")
+        with pytest.raises(ClientError) as on_write:
+            s3.put_object(Bucket=bucket, Key="written", Body=b"x")
+
+        assert status_of(on_read) == 403
+        assert status_of(on_write) == 403
+    finally:
+        admin.delete_object(Bucket=bucket, Key="object")
+        admin.delete_bucket(Bucket=bucket)
+
+
+def test_infra_r17_e2e_reads_but_cannot_write(connection: Connection) -> None:
+    """[INFRA-R17] 검증용 키는 lakehouse를 읽을 수 있지만 쓸 수 없다."""
+    admin = s3_client(connection)
+    key = f"check/{uuid.uuid4().hex}"
+    admin.put_object(Bucket="lakehouse", Key=key, Body=b"readable")
+    s3 = as_identity(connection, connection.s3_e2e)
+    try:
+        assert s3.get_object(Bucket="lakehouse", Key=key)["Body"].read() == b"readable"
+        with pytest.raises(ClientError) as on_write:
+            s3.put_object(Bucket="lakehouse", Key=f"{key}-denied", Body=b"x")
+
+        assert status_of(on_write) == 403
+    finally:
+        admin.delete_object(Bucket="lakehouse", Key=key)

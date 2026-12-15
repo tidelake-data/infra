@@ -1,0 +1,25 @@
+[
+  {
+    "name": "admin",
+    "actions": ["Admin", "Read", "Write", "List", "Tagging"],
+    "namespaces": []
+  },
+  {
+    "name": "polaris",
+    "actions": ["Read:lakehouse", "Write:lakehouse", "List:lakehouse", "Tagging:lakehouse"],
+    "namespaces": ["catalog"]
+  },
+  {
+    "name": "streaming",
+    "actions": [
+      "Read:lakehouse", "Write:lakehouse", "List:lakehouse", "Tagging:lakehouse",
+      "Read:flink-state", "Write:flink-state", "List:flink-state", "Tagging:flink-state"
+    ],
+    "namespaces": ["flink"]
+  },
+  {
+    "name": "e2e",
+    "actions": ["Read:lakehouse", "List:lakehouse"],
+    "namespaces": []
+  }
+]

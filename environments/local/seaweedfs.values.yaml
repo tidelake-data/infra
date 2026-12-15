@@ -43,6 +43,14 @@ s3:
   enableAuth: true
   existingConfigSecret: seaweedfs-s3-config
   logs: {type: emptyDir}
+  # 버킷은 선언으로 만든다. 신원별 권한은 platform/seaweedfs/identities.json에 있다(INFRA-R17).
+  createBuckets:
+    - name: lakehouse       # Iceberg 테이블의 데이터와 메타데이터
+    - name: flink-state     # Flink 체크포인트와 세이브포인트
+  createBucketsHook:
+    resources:
+      requests: {cpu: 10m, memory: 32Mi}
+      limits: {cpu: 200m, memory: 128Mi}
   extraArgs:
     - -cert.file=/etc/s3-tls/tls.crt
     - -key.file=/etc/s3-tls/tls.key

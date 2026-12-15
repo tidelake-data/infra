@@ -70,7 +70,7 @@ all_ready() {
 }
 
 namespaces_exist() {
-  kubectl get namespace kafka storage >/dev/null 2>&1
+  kubectl get namespace kafka storage catalog flink >/dev/null 2>&1
 }
 
 wait_for() {
@@ -103,11 +103,16 @@ write_connection_info() {
     echo "KAFKA_STREAMING_PASSWORD=$(read_secret kafka streaming password)"
     echo "LOCAL_CA_FILE=$LOCAL_DIR/ca/local-ca.crt"
     echo "SCHEMA_REGISTRY_URL=https://localhost:8081"
-    echo "SCHEMA_REGISTRY_USER=$(read_secret kafka schema-registry-auth username)"
-    echo "SCHEMA_REGISTRY_PASSWORD=$(read_secret kafka schema-registry-auth password)"
+    echo "SCHEMA_REGISTRY_USER=admin"
+    echo "SCHEMA_REGISTRY_PASSWORD=$(read_secret kafka schema-registry-auth admin-password)"
+    echo "SCHEMA_REGISTRY_LOADGEN_PASSWORD=$(read_secret kafka schema-registry-auth loadgen-password)"
     echo "S3_ENDPOINT=https://localhost:8333"
     echo "S3_ACCESS_KEY=$(read_secret storage seaweedfs-s3-config admin-access-key)"
     echo "S3_SECRET_KEY=$(read_secret storage seaweedfs-s3-config admin-secret-key)"
+    echo "S3_STREAMING_ACCESS_KEY=$(read_secret storage seaweedfs-s3-config streaming-access-key)"
+    echo "S3_STREAMING_SECRET_KEY=$(read_secret storage seaweedfs-s3-config streaming-secret-key)"
+    echo "S3_E2E_ACCESS_KEY=$(read_secret storage seaweedfs-s3-config e2e-access-key)"
+    echo "S3_E2E_SECRET_KEY=$(read_secret storage seaweedfs-s3-config e2e-secret-key)"
   } >"$CONNECTION_FILE"
 }
 
@@ -117,8 +122,10 @@ install_argocd
 apply_root
 DEADLINE=$(($(date +%s) + UP_TIMEOUT))
 # 네임스페이스는 Argo CD가 만든다. 생긴 뒤에 그 안에 로컬 Secret을 넣는다.
-wait_for "네임스페이스 kafka, storage" namespaces_exist
+wait_for "네임스페이스 kafka, storage, catalog, flink" namespaces_exist
 "$REPO_ROOT/scripts/secrets.sh"
 wait_for "Application 전체가 Synced, Healthy" all_ready
 write_connection_info
+# 생산자는 스키마를 등록하지 않으므로 띄울 때 계약의 스키마를 넣어 둔다(INGEST-R7).
+"$REPO_ROOT/scripts/register-schemas.sh"
 log "준비 완료"

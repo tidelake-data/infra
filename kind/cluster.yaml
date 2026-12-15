@@ -1,4 +1,4 @@
-# 로컬 클러스터. 노드 하나에 호스트 포트 셋을 연결한다.
+# 로컬 클러스터. 노드 하나에 호스트 포트 넷을 연결한다.
 # 호스트 포트는 구성 요소의 NodePort로 이어진다. 번호를 바꾸면 environments/local/의 values도 함께 바꾼다.
 kind: Cluster
 apiVersion: kind.x-k8s.io/v1alpha4
@@ -19,4 +19,8 @@ nodes:
       # 오브젝트 스토리지의 S3 API(HTTPS)
       - containerPort: 32333
         hostPort: 8333
+        listenAddress: "127.0.0.1"
+      # Iceberg REST 카탈로그(HTTPS)
+      - containerPort: 32181
+        hostPort: 8181
         listenAddress: "127.0.0.1"

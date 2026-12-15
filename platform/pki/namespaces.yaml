@@ -8,3 +8,15 @@ apiVersion: v1
 kind: Namespace
 metadata:
   name: storage
+---
+# Iceberg REST 카탈로그와 그 저장소(PostgreSQL)
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: catalog
+---
+# Flink 오퍼레이터와 스트리밍 잡
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: flink
