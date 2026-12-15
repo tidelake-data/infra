@@ -7,9 +7,9 @@ repo: infra
 
 | 작업 | 요구사항 | 통과해야 할 테스트 | 상태 |
 | --- | --- | --- | --- |
-| T1 | INFRA-R17 | `tests/static/test_s3_identities.py::test_infra_r17_*`, `tests/cluster/test_object_storage.py::test_infra_r17_*` | 진행 중 |
-| T2 | INGEST-R7 | `tests/cluster/test_schema_registry.py::test_ingest_r7_*` | 대기 |
-| T3 | INFRA-R8 | `tests/static/test_declarations.py::test_infra_r8_*` (상한 13GiB) | 대기 |
+| T1 | INFRA-R17 | `tests/static/test_s3_identities.py::test_infra_r17_*`, `tests/cluster/test_object_storage.py::test_infra_r17_*` | 완료 |
+| T2 | INGEST-R7 | `tests/cluster/test_schema_registry.py::test_ingest_r7_*` | 완료 |
+| T3 | INFRA-R8 | `tests/static/test_declarations.py::test_infra_r8_*` (상한 13GiB) | 완료 |
 | T4 | INFRA-R15 | `tests/cluster/test_catalog.py::test_infra_r15_*`, `tests/cluster/test_gitops.py::test_infra_r10_*` | 대기 |
 | T5 | INFRA-R16 | `tests/static/test_declarations.py::test_infra_r16_*`, `tests/cluster/test_streaming_job.py::test_infra_r16_*` | 대기 |
 
