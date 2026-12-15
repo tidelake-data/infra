@@ -125,6 +125,19 @@ polaris_credentials() {
   client_secret catalog polaris-root "$WORK_DIR/polaris-root.id" "$WORK_DIR/polaris-root.secret"
 }
 
+flink_webhook_keystore() {
+  # Flink 오퍼레이터의 웹훅 인증서를 담는 키스토어의 비밀번호
+  if exists flink flink-webhook-keystore; then
+    log "flink/flink-webhook-keystore: 이미 있다"
+    return
+  fi
+  printf '%s' "$(random 16)" >"$WORK_DIR/webhook-keystore"
+  report "flink/flink-webhook-keystore" \
+    kubectl create secret generic flink-webhook-keystore --namespace flink \
+    "--from-file=password=$WORK_DIR/webhook-keystore"
+}
+
 schema_registry_auth
 seaweedfs_s3_config
 polaris_credentials
+flink_webhook_keystore

@@ -63,3 +63,28 @@ spec:
     name: local-ca
     kind: ClusterIssuer
     group: cert-manager.io
+---
+# Kafka의 클러스터 내부 리스너용. 클러스터 안의 클라이언트가 로컬 CA 하나만 신뢰하면
+# Kafka, 스키마 레지스트리, 카탈로그, S3에 모두 붙을 수 있게 한다. 호스트에서 붙는 외부 리스너는 Strimzi의 CA를 쓴다.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: kafka-internal-tls
+  namespace: kafka
+spec:
+  secretName: kafka-internal-tls
+  privateKey:
+    # Strimzi는 암호화하지 않은 PKCS#8 개인 키를 요구한다.
+    encoding: PKCS8
+  dnsNames:
+    - tidelake-kafka-bootstrap
+    - tidelake-kafka-bootstrap.kafka
+    - tidelake-kafka-bootstrap.kafka.svc
+    - tidelake-kafka-bootstrap.kafka.svc.cluster.local
+    # 브로커마다 붙는 이름: <클러스터>-<풀>-<번호>.tidelake-kafka-brokers.kafka.svc
+    - "*.tidelake-kafka-brokers.kafka.svc"
+    - "*.tidelake-kafka-brokers.kafka.svc.cluster.local"
+  issuerRef:
+    name: local-ca
+    kind: ClusterIssuer
+    group: cert-manager.io

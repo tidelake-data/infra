@@ -41,6 +41,12 @@ spec:
         tls: true
         authentication:
           type: scram-sha-512
+        configuration:
+          # 로컬 CA가 발급한 인증서를 쓴다(platform/pki/certificates.yaml).
+          brokerCertChainAndKey:
+            secretName: kafka-internal-tls
+            certificate: tls.crt
+            key: tls.key
       - name: external
         port: 9094
         type: nodeport
