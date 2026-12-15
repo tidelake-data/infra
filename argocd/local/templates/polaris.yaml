@@ -1,0 +1,25 @@
+# Iceberg REST 카탈로그(Apache Polaris).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: polaris
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "5"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: catalog
+  sources:
+    - repoURL: https://downloads.apache.org/polaris/helm-chart
+      chart: polaris
+      targetRevision: 1.9.1
+      helm:
+        # 차트의 연결 시험용 Pod는 태그 없는 이미지를 쓴다. 반영하지 않는다(INFRA-R9).
+        skipTests: true
+        valueFiles:
+          - $values/environments/local/polaris.values.yaml
+    {{- include "local-apps.valuesRef" . | nindent 4 }}
+  {{- include "local-apps.common" . | nindent 2 }}

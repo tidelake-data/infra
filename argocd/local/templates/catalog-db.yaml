@@ -1,0 +1,19 @@
+# 카탈로그의 PostgreSQL과 realm 초기화. Polaris 서버보다 먼저 반영한다.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: catalog-db
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "4"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: catalog
+  source:
+    repoURL: {{ .Values.repoURL }}
+    targetRevision: {{ required "revision을 지정한다" .Values.revision | quote }}
+    path: platform/catalog
+  {{- include "local-apps.common" . | nindent 2 }}

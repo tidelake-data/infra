@@ -1,0 +1,29 @@
+# 카탈로그(Polaris)의 저장소. 테이블 목록과 계정이 여기에 남아 Polaris가 재시작해도 유지된다.
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: polaris-pg
+  namespace: catalog
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  instances: 1
+  # Polaris 문서에 지원 버전 표가 없어 한 단계 앞 메이저를 쓴다.
+  imageName: ghcr.io/cloudnative-pg/postgresql:18.7-standard-trixie
+  storage:
+    size: 2Gi
+  resources:
+    requests: {cpu: 100m, memory: 256Mi}
+    limits: {cpu: "1", memory: 512Mi}
+  bootstrap:
+    initdb:
+      database: polaris
+      owner: polaris
+      # Polaris는 스키마를 만들지 않는다. realm 초기화 전에 있어야 한다.
+      postInitApplicationSQL:
+        - CREATE SCHEMA polaris_schema AUTHORIZATION polaris
+  postgresql:
+    # TLS 접속만 받는다(INFRA-R11). 기본 규칙은 평문도 받으므로 그 앞에서 막는다.
+    pg_hba:
+      - hostssl all all all scram-sha-256
+      - hostnossl all all all reject

@@ -1,0 +1,17 @@
+# 환경마다 다른 값은 environments/<환경>/catalog-setup.values.yaml에 둔다.
+image:
+  repository: python
+  tag: ""                             # 환경 값 파일에서 정확한 버전으로 고정한다
+polaris:
+  url: ""
+  realm: ""
+  rootSecret: polaris-root            # 키 client-id, client-secret
+  caSecret: ""                        # 키 ca.crt
+catalog:
+  name: ""
+  baseLocation: ""
+  s3Endpoint: ""
+  region: us-east-1
+# 계정마다 Secret polaris-principal-<name>(키 client-id, client-secret)이 있어야 한다.
+principals: []
+resources: {}

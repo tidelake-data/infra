@@ -1,0 +1,95 @@
+# Apache Polaris 1.9.1(Iceberg REST 카탈로그). 차트의 기본 이미지 태그가 1.9.0이라 직접 고정한다.
+image:
+  repository: apache/polaris
+  tag: "1.9.1"
+resources:
+  requests: {cpu: 100m, memory: 512Mi}
+  limits: {cpu: "1", memory: 1Gi}
+service:
+  type: NodePort
+  ports:
+    # 차트가 HTTP 포트를 서비스 포트로 고정하므로 HTTPS는 컨테이너 포트를 따로 둔다.
+    # kind/cluster.yaml의 호스트 포트 8181과 이어진다.
+    - name: polaris-https
+      port: 8181
+      targetPort: 8443
+      nodePort: 32181
+      protocol: TCP
+serviceMonitor:
+  enabled: false
+realmContext:
+  type: default
+  realms: [tidelake]
+persistence:
+  type: relational-jdbc
+  relationalJdbc:
+    # PostgreSQL 오퍼레이터가 만든 Secret을 그대로 읽는다.
+    secret:
+      name: polaris-pg-app
+      username: username
+      password: password
+      jdbcUrl: jdbc-uri
+    additionalProperties:
+      sslmode: verify-ca
+      sslrootcert: /etc/polaris/pg-ca/ca.crt
+storage:
+  # SeaweedFS에는 STS가 없어 Polaris가 자기 정적 키로 메타데이터를 쓴다. 키는 scripts/secrets.sh가 만든다(INFRA-R17).
+  secret:
+    name: s3-credentials-polaris
+    awsAccessKeyId: access-key
+    awsSecretAccessKey: secret-key
+authentication:
+  # 외부 인증 서버 없이 Polaris가 토큰을 발급한다(INFRA-R15).
+  type: internal
+  tokenBroker:
+    type: rsa-key-pair
+    secret:
+      name: polaris-token-broker
+      rsaKeyPair:
+        publicKey: public.pem
+        privateKey: private.pem
+advancedConfig:
+  # HTTPS만 연다. 평문 포트는 열지 않는다(INFRA-R11).
+  quarkus.http.ssl.certificate.files: /etc/polaris/tls/tls.crt
+  quarkus.http.ssl.certificate.key-files: /etc/polaris/tls/tls.key
+  quarkus.http.ssl-port: 8443
+  quarkus.http.insecure-requests: disabled
+extraEnv:
+  # SeaweedFS의 인증서를 발급한 로컬 CA를 신뢰한다(초기화 컨테이너가 만든 신뢰 저장소).
+  - {name: JAVA_OPTS_APPEND, value: "-Djavax.net.ssl.trustStore=/opt/trust/cacerts"}
+  # 힙을 메모리 상한의 70%로 둔다. 나머지는 메타스페이스와 스레드 몫이다.
+  - {name: JAVA_MAX_MEM_RATIO, value: "70"}
+  - {name: AWS_REGION, value: us-east-1}
+extraVolumes:
+  - name: tls
+    secret: {secretName: polaris-tls}
+  - name: pg-ca
+    secret:
+      secretName: polaris-pg-ca
+      items: [{key: ca.crt, path: ca.crt}]
+  - name: trust
+    emptyDir: {}
+extraVolumeMounts:
+  - {name: tls, mountPath: /etc/polaris/tls, readOnly: true}
+  - {name: pg-ca, mountPath: /etc/polaris/pg-ca, readOnly: true}
+  - {name: trust, mountPath: /opt/trust, readOnly: true}
+extraInitContainers:
+  # JVM 기본 신뢰 저장소를 복사해 로컬 CA를 더한다. 인증서 Secret의 ca.crt가 발급한 CA다.
+  - name: truststore
+    image: apache/polaris:1.9.1
+    command:
+      - sh
+      - -c
+      - |
+        set -eu
+        java_home="$(dirname "$(dirname "$(readlink -f "$(command -v java)")")")"
+        cp "$java_home/lib/security/cacerts" /opt/trust/cacerts
+        chmod u+w /opt/trust/cacerts
+        keytool -importcert -noprompt -keystore /opt/trust/cacerts -storepass changeit \
+          -alias tidelake-local-ca -file /etc/polaris/tls/ca.crt
+    resources:
+      requests: {cpu: 50m, memory: 64Mi}
+      limits: {cpu: 500m, memory: 256Mi}
+    volumeMounts:
+      - {name: tls, mountPath: /etc/polaris/tls, readOnly: true}
+      - {name: trust, mountPath: /opt/trust}

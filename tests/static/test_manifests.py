@@ -75,3 +75,23 @@ def test_containers_reads_strimzi_resources() -> None:
     assert by_name["topicOperator"].memory_limit_bytes == 256 * 2**20
     assert by_name["userOperator"].resources == {}
     assert all(c.long_running for c in found)
+
+
+def test_containers_reads_cloudnative_pg_clusters() -> None:
+    cluster = {
+        "apiVersion": "postgresql.cnpg.io/v1",
+        "kind": "Cluster",
+        "metadata": {"name": "db"},
+        "spec": {
+            "instances": 2,
+            "imageName": "example/postgres:18.0",
+            "resources": {"limits": {"memory": "512Mi"}},
+        },
+    }
+
+    found = manifests.containers([cluster])
+
+    assert [(c.owner, c.image, c.replicas, c.long_running) for c in found] == [
+        ("Cluster/db", "example/postgres:18.0", 2, True)
+    ]
+    assert found[0].memory_limit_bytes == 512 * 2**20

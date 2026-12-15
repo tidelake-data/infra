@@ -1,0 +1,23 @@
+# 카탈로그, 계정, 역할을 만든다. Polaris 서버가 뜬 뒤에 반영한다.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: catalog-setup
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "6"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: catalog
+  sources:
+    - repoURL: {{ .Values.repoURL }}
+      targetRevision: {{ required "revision을 지정한다" .Values.revision | quote }}
+      path: charts/catalog-setup
+      helm:
+        valueFiles:
+          - $values/environments/local/catalog-setup.values.yaml
+    {{- include "local-apps.valuesRef" . | nindent 4 }}
+  {{- include "local-apps.common" . | nindent 2 }}
