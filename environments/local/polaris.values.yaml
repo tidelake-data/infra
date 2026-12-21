@@ -3,8 +3,8 @@ image:
   repository: apache/polaris
   tag: "1.9.1"
 resources:
-  requests: {cpu: 100m, memory: 512Mi}
-  limits: {cpu: "1", memory: 1Gi}
+  requests: {cpu: 100m, memory: 384Mi}
+  limits: {cpu: "1", memory: 768Mi}
 service:
   type: NodePort
   ports:

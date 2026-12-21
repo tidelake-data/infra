@@ -14,8 +14,8 @@ import yaml
 from tests.static import manifests
 from tests.static.manifests import ROOT
 
-# 임시 한도다. 전부 띄워 잰 뒤 상한의 합으로 낮춘다(메인 레포 변경 007).
-MEMORY_BUDGET_BYTES = 24 * 2**30
+# 전부 띄우고 e2e를 돌려 잰 최대 사용량으로 상한을 낮춘 뒤의 합에 맞춘 한도다(메인 레포 변경 007).
+MEMORY_BUDGET_BYTES = 21 * 2**30
 # 스크립트가 직접 적용해도 되는 것(INFRA-R10). 그 밖의 구성 요소는 Argo CD가 반영한다.
 ALLOWED_DIRECT_APPLY = {
     "helm upgrade --install argocd",
@@ -93,7 +93,7 @@ def test_infra_r8_every_container_declares_requests_and_limits() -> None:
 
 
 def test_infra_r8_memory_limits_fit_the_local_budget() -> None:
-    """[INFRA-R8] 계속 떠 있는 컨테이너의 메모리 상한 합이 한도(지금은 임시 24GiB) 이하다."""
+    """[INFRA-R8] 계속 떠 있는 컨테이너의 메모리 상한 합이 한도(21GiB) 이하다."""
     running = [c for c in manifests.containers(manifests.rendered()) if c.long_running]
 
     total = sum((c.memory_limit_bytes or 0) * c.replicas for c in running)
