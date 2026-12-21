@@ -7,7 +7,7 @@
 
 | 경로 | 내용 |
 | --- | --- |
-| `kind/cluster.yaml` | 로컬 클러스터의 노드와 호스트 포트(9094 Kafka, 8081 스키마 레지스트리, 8333 S3, 8181 카탈로그, 8443 ClickHouse, 8444 이미지 저장소) |
+| `kind/cluster.yaml` | 로컬 클러스터의 노드와 호스트 포트(9094 Kafka, 8081 스키마 레지스트리, 8333 S3, 8181 카탈로그, 8443 ClickHouse, 8444 이미지 저장소, 8445 Argo CD) |
 | `argocd/root/` | 루트 Application 하나. `up.sh`가 반영할 커밋을 넣어 설치한다 |
 | `argocd/local/` | 구성 요소별 Application과 반영 순서(sync wave) |
 | `platform/<구성 요소>/` | 기성 시스템의 선언(Kafka, 토픽, 사용자, 인증서, ClickHouse와 그 계정 등) |

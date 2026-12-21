@@ -222,3 +222,24 @@ spec:
     name: local-ca
     kind: ClusterIssuer
     group: cert-manager.io
+---
+# Argo CD의 화면과 API. 서버가 이 이름의 Secret에서 인증서를 읽는다(없으면 자체 서명한 것을 쓴다).
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: argocd-server-tls
+  namespace: argocd
+spec:
+  secretName: argocd-server-tls
+  dnsNames:
+    - localhost
+    - argocd-server
+    - argocd-server.argocd
+    - argocd-server.argocd.svc
+    - argocd-server.argocd.svc.cluster.local
+  ipAddresses:
+    - 127.0.0.1
+  issuerRef:
+    name: local-ca
+    kind: ClusterIssuer
+    group: cert-manager.io

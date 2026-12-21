@@ -429,3 +429,36 @@ def test_infra_r21_host_and_nodes_reach_the_registry_at_one_address() -> None:
         volume.get("hostPath", {}).get("path") == "/etc/containerd/certs.d"
         for volume in pod["volumes"]
     )
+
+
+ARGOCD_HOST_PORT = 8445
+ARGOCD_NODE_PORT = 32445
+
+
+def test_argocd_screen_is_reachable_from_the_host_over_tls_only() -> None:
+    """Argo CD의 화면은 호스트의 8445에서 HTTPS로만 닿고, 인증서는 로컬 CA가 발급한다."""
+    kind = yaml.safe_load((ROOT / "kind/cluster.yaml").read_text(encoding="utf-8"))
+    mappings = [m for node in kind["nodes"] for m in node["extraPortMappings"]]
+    argocd = manifests.render_argocd()
+    ports = {
+        port["name"]: port.get("nodePort")
+        for port in named(argocd, "Service", "argocd-server")["spec"]["ports"]
+    }
+    params = named(argocd, "ConfigMap", "argocd-cmd-params-cm")["data"]
+    pki = manifests.render_application(application("pki"))
+    certificate = named(pki, "Certificate", "argocd-server-tls")
+
+    assert {
+        "containerPort": ARGOCD_NODE_PORT,
+        "hostPort": ARGOCD_HOST_PORT,
+        "listenAddress": "127.0.0.1",
+    } in mappings
+    assert ports["https"] == ARGOCD_NODE_PORT
+    # 평문 포트는 HTTPS로 돌려보내기만 한다. 호스트에는 잇지 않는다.
+    assert params.get("server.insecure", "false") == "false"
+    assert not any(m["containerPort"] == ports["http"] for m in mappings)
+    assert certificate["metadata"]["namespace"] == "argocd"
+    # Argo CD 서버가 이 이름의 Secret에서 인증서를 읽는다.
+    assert certificate["spec"]["secretName"] == "argocd-server-tls"
+    assert "localhost" in certificate["spec"]["dnsNames"]
+    assert certificate["spec"]["issuerRef"]["name"] == "local-ca"
