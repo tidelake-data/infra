@@ -52,8 +52,22 @@ install_argocd() {
     --wait --timeout 10m >/dev/null
 }
 
+# 다른 커밋의 반영이 끝나지 않고 걸려 있으면 끝낸다. 준비되지 않는 구성 요소를 기다리는 반영은
+# 끝나지 않고, 그동안에는 그것을 고친 커밋도 반영되지 않기 때문이다.
+end_stale_sync() {
+  local running
+  running="$(kubectl --namespace argocd get application root --ignore-not-found --output \
+    'jsonpath={.status.operationState.phase} {.status.operationState.operation.sync.revision}')"
+  if [[ "$running" == Running\ * && "$running" != "Running $REVISION" ]]; then
+    log "이전 커밋의 반영이 걸려 있어 끝낸다(${running#Running })"
+    kubectl --namespace argocd patch application root --type merge \
+      --patch '{"status": {"operationState": {"phase": "Terminating"}}}' >/dev/null
+  fi
+}
+
 apply_root() {
   log "루트 Application을 적용한다(커밋 $REVISION)"
+  end_stale_sync
   helm upgrade --install root argocd/root --namespace argocd --set "revision=$REVISION" >/dev/null
 }
 
