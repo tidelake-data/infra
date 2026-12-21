@@ -1,0 +1,5 @@
+apiVersion: v2
+name: streaming-job
+description: streaming 레포의 Flink 잡 하나를 FlinkDeployment로 띄운다.
+type: application
+version: 0.1.0

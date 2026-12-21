@@ -56,6 +56,21 @@ configs:
         end
       end
       return hs
+    # 스트리밍 잡이 실제로 도는 상태여야 준비된 것으로 친다(INFRA-R23). 이 판정이 없으면 선언이
+    # 들어가기만 해도 Healthy가 되어, 이미지를 받지 못한 잡이 있어도 띄우기가 성공으로 끝난다.
+    resource.customizations.health.flink.apache.org_FlinkDeployment: |
+      hs = {}
+      hs.status = "Progressing"
+      hs.message = ""
+      if obj.status ~= nil then
+        if obj.status.jobStatus ~= nil and obj.status.jobStatus.state ~= nil then
+          hs.message = obj.status.jobStatus.state
+          if obj.status.jobStatus.state == "RUNNING" and obj.status.jobManagerDeploymentStatus == "READY" then
+            hs.status = "Healthy"
+          end
+        end
+      end
+      return hs
     # ClickHouse가 실제로 뜬 뒤에 준비된 것으로 친다. 이 판정이 없으면 선언이 들어가기만 해도 Healthy가 된다.
     resource.customizations.health.clickhouse.altinity.com_ClickHouseInstallation: |
       hs = {}

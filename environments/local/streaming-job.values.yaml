@@ -1,0 +1,24 @@
+# 스트리밍 잡 셋(bronze, silver, gold)이 같이 쓰는 값. 잡마다 다른 값은 <잡>.values.yaml에 둔다.
+image:
+  # 클러스터 안의 이미지 저장소(Harbor). 호스트와 노드에서 같은 주소다.
+  repository: localhost:8444/tidelake/streaming
+imagePullSecret: registry-pull
+parallelism: 1
+s3:
+  endpoint: https://seaweedfs-s3.storage.svc:8333
+  credentialsSecret: s3-credentials-streaming
+# 클러스터 안의 접속점은 모두 로컬 CA가 발급한 인증서를 쓴다.
+caSecret: streaming-local-ca
+env:
+  CATALOG_URI: https://polaris.catalog.svc:8181/api/catalog
+  CATALOG_WAREHOUSE: lakehouse
+  S3_ENDPOINT: https://seaweedfs-s3.storage.svc:8333
+  CHECKPOINT_INTERVAL_SECONDS: "10"
+secretEnv:
+  CATALOG_CLIENT_ID: {secret: polaris-principal-streaming, key: client-id}
+  CATALOG_CLIENT_SECRET: {secret: polaris-principal-streaming, key: client-secret}
+  S3_ACCESS_KEY: {secret: s3-credentials-streaming, key: access-key}
+  S3_SECRET_KEY: {secret: s3-credentials-streaming, key: secret-key}
+truststoreResources:
+  requests: {cpu: 50m, memory: 64Mi}
+  limits: {cpu: 500m, memory: 256Mi}

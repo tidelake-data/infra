@@ -41,6 +41,9 @@ def test_infra_r10_every_application_is_synced_and_healthy() -> None:
         "registry",
         "harbor",
         "registry-setup",
+        "bronze-behavior",
+        "silver-behavior",
+        "gold-behavior",
     }
     assert set(states) == expected
     assert all(state == ["Synced", "Healthy"] for state in states.values()), states

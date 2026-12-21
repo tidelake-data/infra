@@ -1,0 +1,25 @@
+# 행동 이벤트를 bronze.behavior_events에 쌓는 잡(streaming 레포의 jobs/bronze-behavior).
+jar: /opt/flink/usrlib/bronze-behavior.jar
+env:
+  KAFKA_BOOTSTRAP_SERVERS: tidelake-kafka-bootstrap.kafka.svc:9093
+  KAFKA_TOPIC: commerce.behavior.v1
+  # 걸러 낸 메시지를 보내는 격리 토픽
+  KAFKA_DLQ_TOPIC: commerce.behavior.dlq.v1
+  # 컨슈머 그룹은 streaming- 으로 시작해야 권한이 있다
+  KAFKA_GROUP_ID: streaming-bronze-behavior
+  KAFKA_USER: streaming
+  SCHEMA_REGISTRY_URL: https://schema-registry.kafka.svc:8081
+  SCHEMA_REGISTRY_USER: streaming
+secretEnv:
+  KAFKA_PASSWORD: {secret: kafka-user-streaming, key: password}
+  SCHEMA_REGISTRY_PASSWORD: {secret: schema-registry-streaming, key: password}
+# 넉넉히 준 값이다. 전부 띄워 잰 뒤 낮춘다(메인 레포 변경 007).
+jobManager:
+  resources:
+    requests: {cpu: 250m, memory: 1536Mi}
+    limits: {cpu: "1", memory: 1536Mi}
+taskManager:
+  replicas: 1
+  resources:
+    requests: {cpu: 500m, memory: 2Gi}
+    limits: {cpu: "2", memory: 2Gi}

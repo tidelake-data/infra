@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # 로컬 클러스터와 모든 구성 요소를 띄운다(INFRA-R1). 다시 실행해도 결과가 같다(INFRA-R3).
 #
-# 직접 하는 일은 클러스터 생성, Argo CD 설치, 루트 Application 적용, 로컬 Secret 생성뿐이다.
+# 직접 하는 일은 클러스터 생성, Argo CD 설치, 루트 Application 적용, 로컬 Secret 생성,
+# 잡 이미지를 저장소에 올리는 것뿐이다.
 # 나머지는 Argo CD가 GitHub의 push된 커밋에서 반영한다(INFRA-R10).
 #
 # 환경변수:
@@ -58,7 +59,7 @@ apply_root() {
 
 applications() {
   kubectl --namespace argocd get applications \
-    --output jsonpath='{range .items[*]}{.metadata.name} {.status.sync.status} {.status.health.status}{"\n"}{end}' \
+    --output jsonpath='{range .items[*]}{.metadata.name} {.status.sync.status} {.status.health.status} {.status.sync.revision}{.status.sync.revisions}{"\n"}{end}' \
     2>/dev/null || true
 }
 
@@ -66,7 +67,15 @@ all_ready() {
   local listed
   listed="$(applications)"
   # 루트가 준비됐다는 것은 자식 Application이 모두 만들어지고 준비됐다는 뜻이다.
-  grep -qx "root Synced Healthy" <<<"$listed" && ! grep -qv " Synced Healthy$" <<<"$listed"
+  # 이번 커밋을 반영한 상태만 친다. 떠 있는 클러스터에서 다시 실행하면 이전 커밋의
+  # Synced, Healthy가 남아 있어, 커밋을 보지 않으면 반영되기 전에 끝난다(INFRA-R3).
+  grep -q "^root Synced Healthy .*$REVISION" <<<"$listed" &&
+    ! grep -qv " Synced Healthy .*$REVISION" <<<"$listed"
+}
+
+registry_ready() {
+  # 저장소에 프로젝트와 계정까지 만들어져야 이미지를 올릴 수 있다.
+  applications | grep -q "^registry-setup Synced Healthy .*$REVISION"
 }
 
 namespaces_exist() {
@@ -143,6 +152,9 @@ DEADLINE=$(($(date +%s) + UP_TIMEOUT))
 # 네임스페이스는 Argo CD가 만든다. 생긴 뒤에 그 안에 로컬 Secret을 넣는다.
 wait_for "네임스페이스 kafka, storage, catalog, flink, clickhouse, registry" namespaces_exist
 "$REPO_ROOT/scripts/secrets.sh"
+# 새 클러스터의 저장소는 비어 있다. 잡이 뜨기 전에 고정한 커밋의 이미지를 채운다(INFRA-R23).
+wait_for "이미지 저장소와 그 계정" registry_ready
+"$REPO_ROOT/scripts/images.sh"
 wait_for "Application 전체가 Synced, Healthy" all_ready
 write_connection_info
 # 생산자는 스키마를 등록하지 않으므로 띄울 때 계약의 스키마를 넣어 둔다(INGEST-R7).

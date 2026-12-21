@@ -1,0 +1,24 @@
+# 환경마다 다른 값은 environments/<환경>/<잡>.values.yaml, 이미지 태그는 environments/<환경>/images.yaml에 둔다.
+image:
+  repository: ""               # 환경의 이미지 저장소 주소. 태그는 images.streaming이 정한다
+imagePullSecret: ""            # 그 저장소에서 받을 계정(kubernetes.io/dockerconfigjson)
+images:
+  streaming: ""                # streaming 레포의 커밋 해시(40자). images.yaml에서 준다
+jar: ""                        # 이미지 안의 잡 jar 경로
+parallelism: 1
+state:
+  bucket: flink-state          # 체크포인트, 세이브포인트, 고가용성 상태를 두는 버킷
+s3:
+  endpoint: ""
+  region: us-east-1
+  credentialsSecret: ""        # 키 access-key, secret-key
+caSecret: ""                   # 키 ca.crt. 잡이 신뢰할 CA
+# 잡에 넘길 환경변수. 값은 env에, Secret 참조는 secretEnv에 둔다(값을 여기 적지 않는다).
+env: {}
+secretEnv: {}                  # 이름: {secret: <Secret 이름>, key: <키>}
+jobManager:
+  resources: {}
+taskManager:
+  replicas: 1
+  resources: {}
+truststoreResources: {}
