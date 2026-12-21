@@ -460,5 +460,7 @@ def test_argocd_screen_is_reachable_from_the_host_over_tls_only() -> None:
     assert certificate["metadata"]["namespace"] == "argocd"
     # Argo CD 서버가 이 이름의 Secret에서 인증서를 읽는다.
     assert certificate["spec"]["secretName"] == "argocd-server-tls"
+    labels = certificate["spec"]["secretTemplate"]["labels"]
+    assert labels["app.kubernetes.io/part-of"] == "argocd"
     assert "localhost" in certificate["spec"]["dnsNames"]
     assert certificate["spec"]["issuerRef"]["name"] == "local-ca"

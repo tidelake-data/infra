@@ -231,6 +231,10 @@ metadata:
   namespace: argocd
 spec:
   secretName: argocd-server-tls
+  secretTemplate:
+    # Argo CD는 이 표식이 붙은 Secret만 읽는다. 없으면 인증서를 발급해도 서버가 쓰지 않는다.
+    labels:
+      app.kubernetes.io/part-of: argocd
   dnsNames:
     - localhost
     - argocd-server
