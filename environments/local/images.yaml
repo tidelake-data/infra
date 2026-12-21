@@ -1,0 +1,5 @@
+# 직접 만든 서비스의 이미지 태그(커밋 해시). 배포는 이 파일을 바꾸는 PR이다.
+# 새 클러스터에서는 scripts/images.sh가 이 커밋의 이미지를 빌드해 저장소에 올린다.
+images:
+  # tidelake-data/streaming
+  streaming: 4925d39809c52767ba0e79240a92c87f7aa5295a

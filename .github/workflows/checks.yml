@@ -45,6 +45,13 @@ jobs:
         run: |
           helm lint charts/schema-registry --values environments/local/schema-registry.values.yaml
           helm lint charts/catalog-setup --values environments/local/catalog-setup.values.yaml
+          helm lint charts/registry-setup --values environments/local/registry-setup.values.yaml
+          for job in bronze-behavior silver-behavior gold-behavior; do
+            helm lint charts/streaming-job \
+              --values environments/local/images.yaml \
+              --values environments/local/streaming-job.values.yaml \
+              --values "environments/local/$job.values.yaml"
+          done
           helm lint argocd/root --set revision=0000000000000000000000000000000000000000
           helm lint argocd/local --set revision=0000000000000000000000000000000000000000
       - name: 정적 테스트(선언만으로 판정하는 요구사항)

@@ -1,0 +1,29 @@
+# 스트리밍 잡 셋. 앞 단계의 테이블이 있어야 뒤 단계가 뜨므로 하나씩 순서대로 반영한다.
+# 이미지 저장소의 계정과 카탈로그의 권한이 만들어진 뒤에 시작한다.
+{{- range $index, $job := list "bronze-behavior" "silver-behavior" "gold-behavior" }}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: {{ $job }}
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: {{ add 7 $index | quote }}
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: flink
+  sources:
+    - repoURL: {{ $.Values.repoURL }}
+      targetRevision: {{ required "revision을 지정한다" $.Values.revision | quote }}
+      path: charts/streaming-job
+      helm:
+        valueFiles:
+          - $values/environments/local/images.yaml
+          - $values/environments/local/streaming-job.values.yaml
+          - $values/environments/local/{{ $job }}.values.yaml
+    {{- include "local-apps.valuesRef" $ | nindent 4 }}
+  {{- include "local-apps.common" $ | nindent 2 }}
+{{- end }}

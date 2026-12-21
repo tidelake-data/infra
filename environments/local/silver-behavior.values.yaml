@@ -1,0 +1,24 @@
+# bronze를 이어 읽어 거르고 중복을 없애 silver.behavior_events에 쌓는 잡(jobs/silver-behavior).
+# Kafka에는 격리 토픽에 쓰기만 한다.
+jar: /opt/flink/usrlib/silver-behavior.jar
+env:
+  KAFKA_BOOTSTRAP_SERVERS: tidelake-kafka-bootstrap.kafka.svc:9093
+  KAFKA_TOPIC: commerce.behavior.v1
+  # 걸러 낸 메시지를 보내는 격리 토픽
+  KAFKA_DLQ_TOPIC: commerce.behavior.dlq.v1
+  KAFKA_USER: streaming
+  SCHEMA_REGISTRY_URL: https://schema-registry.kafka.svc:8081
+  SCHEMA_REGISTRY_USER: streaming
+secretEnv:
+  KAFKA_PASSWORD: {secret: kafka-user-streaming, key: password}
+  SCHEMA_REGISTRY_PASSWORD: {secret: schema-registry-streaming, key: password}
+# 넉넉히 준 값이다. 전부 띄워 잰 뒤 낮춘다(메인 레포 변경 007).
+jobManager:
+  resources:
+    requests: {cpu: 250m, memory: 1Gi}
+    limits: {cpu: "1", memory: 1Gi}
+taskManager:
+  replicas: 1
+  resources:
+    requests: {cpu: 500m, memory: 1536Mi}
+    limits: {cpu: "2", memory: 1536Mi}

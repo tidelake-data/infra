@@ -137,6 +137,21 @@ flink_webhook_keystore() {
     "--from-file=password=$WORK_DIR/webhook-keystore"
 }
 
+kafka_user_streaming() {
+  # 스트리밍 잡의 Kafka 비밀번호. 잡(flink)과 KafkaUser(kafka)가 같은 값을 읽도록 두 곳에 만든다.
+  if exists kafka kafka-user-streaming; then
+    log "kafka/kafka-user-streaming: 이미 있다"
+    return
+  fi
+  local namespace
+  printf '%s' "$(random 24)" >"$WORK_DIR/kafka-streaming"
+  for namespace in flink kafka; do
+    report "$namespace/kafka-user-streaming" \
+      kubectl create secret generic kafka-user-streaming --namespace "$namespace" \
+      "--from-file=password=$WORK_DIR/kafka-streaming"
+  done
+}
+
 # ClickHouse의 서비스 계정. 서버에는 비밀번호의 해시만 넘긴다(platform/clickhouse/installation.yaml).
 CLICKHOUSE_USERS=(streaming e2e)
 
@@ -232,6 +247,7 @@ schema_registry_auth
 seaweedfs_s3_config
 polaris_credentials
 flink_webhook_keystore
+kafka_user_streaming
 clickhouse_credentials
 harbor_secrets
 harbor_robots

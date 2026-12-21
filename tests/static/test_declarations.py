@@ -464,3 +464,128 @@ def test_argocd_screen_is_reachable_from_the_host_over_tls_only() -> None:
     assert labels["app.kubernetes.io/part-of"] == "argocd"
     assert "localhost" in certificate["spec"]["dnsNames"]
     assert certificate["spec"]["issuerRef"]["name"] == "local-ca"
+
+
+STREAMING_JOBS = {"bronze-behavior", "silver-behavior", "gold-behavior"}
+STREAMING_IMAGE = f"{REGISTRY_ADDRESS}/tidelake/streaming"
+
+
+def test_infra_r17_catalog_writes_table_metadata_with_its_own_storage_key() -> None:
+    """[INFRA-R17] 카탈로그는 테이블을 만들 때 메타데이터를 자기 키로 저장소에 쓴다.
+
+    STS가 없으면 Polaris의 파일 입출력은 AWS SDK의 기본 순서로 키를 찾는다. 그 순서가 읽는
+    환경변수가 없으면 테이블 만들기가 서버 오류로 끝난다.
+    """
+    docs = manifests.render_application(application("polaris"))
+    container = named(docs, "Deployment", "polaris")["spec"]["template"]["spec"]["containers"][0]
+    env = {item["name"]: item for item in container["env"]}
+
+    for name, key in {
+        "AWS_ACCESS_KEY_ID": "access-key",
+        "AWS_SECRET_ACCESS_KEY": "secret-key",
+    }.items():
+        assert name in env, f"{name}이 없다"
+        assert env[name]["valueFrom"]["secretKeyRef"] == {
+            "name": "s3-credentials-polaris",
+            "key": key,
+        }
+
+
+def flink_deployments() -> dict[str, dict[str, Any]]:
+    return {
+        doc["metadata"]["name"]: doc
+        for doc in manifests.rendered()
+        if doc.get("kind") == "FlinkDeployment"
+    }
+
+
+def job_env(deployment: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    pod = deployment["spec"]["podTemplate"]["spec"]
+    return {entry["name"]: entry for c in pod["containers"] for entry in c.get("env", [])}
+
+
+def test_infra_r16_all_three_streaming_jobs_are_declared() -> None:
+    """[INFRA-R16] 스트리밍 잡 셋(bronze, silver, gold)을 선언으로 배포한다."""
+    assert set(flink_deployments()) == STREAMING_JOBS
+
+
+def test_infra_r16_streaming_job_image_is_a_pinned_commit_in_the_cluster_registry() -> None:
+    """[INFRA-R16] 잡 이미지는 클러스터의 저장소에서 받고 태그는 streaming의 40자 커밋 해시다."""
+    pinned = yaml.safe_load((ROOT / "environments/local/images.yaml").read_text(encoding="utf-8"))
+    deployments = flink_deployments()
+    assert deployments
+    for name, deployment in deployments.items():
+        repository, _, tag = deployment["spec"]["image"].rpartition(":")
+        pod = deployment["spec"]["podTemplate"]["spec"]
+        assert repository == STREAMING_IMAGE, name
+        assert re.fullmatch(r"[0-9a-f]{40}", tag), deployment["spec"]["image"]
+        assert tag == pinned["images"]["streaming"], name
+        # 비공개 프로젝트라 받는 계정이 있어야 한다(INFRA-R22).
+        assert pod["imagePullSecrets"] == [{"name": "registry-pull"}], name
+
+
+def test_infra_r16_streaming_job_survives_restarts_without_losing_position() -> None:
+    """[INFRA-R16] 잡은 상태를 오브젝트 스토리지에 두고 마지막 상태에서 이어 간다."""
+    deployments = flink_deployments()
+    assert deployments
+    for name, deployment in deployments.items():
+        config = deployment["spec"]["flinkConfiguration"]
+        assert config["execution.checkpointing.dir"] == f"s3://flink-state/{name}/checkpoints"
+        assert config["high-availability.storageDir"] == f"s3://flink-state/{name}/ha"
+        assert deployment["spec"]["job"]["upgradeMode"] == "last-state"
+
+
+def test_infra_r23_a_job_that_failed_is_started_again() -> None:
+    """[INFRA-R23] 실패로 끝난 잡은 오퍼레이터가 다시 띄운다.
+
+    새 클러스터에서는 잡이 의존하는 구성 요소가 늦게 준비되어 첫 시도가 실패할 수 있다.
+    실패 상태에 머물면 선언을 바꾸기 전에는 다시 뜨지 않는다.
+    """
+    deployments = flink_deployments()
+    assert deployments
+    for deployment in deployments.values():
+        config = deployment["spec"]["flinkConfiguration"]
+        assert config.get("kubernetes.operator.job.restart.failed") == "true"
+
+
+def test_infra_r23_up_registers_schemas_before_it_waits_for_the_jobs() -> None:
+    """[INFRA-R23] `up.sh`는 잡을 기다리기 전에 스키마를 등록한다.
+
+    bronze 잡은 격리 토픽의 스키마가 등록되어 있어야 뜬다. 전부 준비된 뒤에 등록하면
+    새 클러스터에서는 잡이 뜨지 못해 그 시점이 오지 않는다.
+    """
+    steps = [
+        line.strip()
+        for line in (ROOT / "scripts" / "up.sh").read_text().splitlines()
+        if not line.startswith((" ", "#"))
+    ]
+    register = next(i for i, step in enumerate(steps) if "register-schemas.sh" in step)
+    wait_all = next(i for i, step in enumerate(steps) if step.endswith(" all_ready"))
+
+    assert register < wait_all
+
+
+def test_infra_r16_each_job_gets_the_settings_its_stage_reads() -> None:
+    """[INFRA-R16] 잡마다 자기 단계가 읽는 접속 정보를 받는다(격리 토픽, ClickHouse)."""
+    env = {name: job_env(deployment) for name, deployment in flink_deployments().items()}
+
+    assert set(env) == STREAMING_JOBS
+    for name in ("bronze-behavior", "silver-behavior"):
+        assert env[name]["KAFKA_DLQ_TOPIC"]["value"] == "commerce.behavior.dlq.v1", name
+    clickhouse = env["gold-behavior"]["CLICKHOUSE_URL"]["value"]
+    assert clickhouse == "https://clickhouse.clickhouse.svc:8443"
+    assert "CLICKHOUSE_URL" not in env["bronze-behavior"]
+    assert "KAFKA_PASSWORD" not in env["gold-behavior"]
+
+
+def test_infra_r14_streaming_jobs_read_every_credential_from_secrets() -> None:
+    """[INFRA-R14] 잡의 비밀번호와 키는 모두 Secret 참조이고 값이 선언에 없다."""
+    sensitive = re.compile(r"PASSWORD|SECRET|ACCESS_KEY|CLIENT_ID")
+    deployments = flink_deployments()
+    assert deployments
+    for name, deployment in deployments.items():
+        guarded = [e for key, e in job_env(deployment).items() if sensitive.search(key)]
+        assert guarded, name
+        for entry in guarded:
+            assert "value" not in entry, entry["name"]
+            assert "secretKeyRef" in entry["valueFrom"], entry["name"]

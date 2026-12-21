@@ -10,8 +10,8 @@ repo: infra
 | T1 | INFRA-R8 | `tests/static/test_declarations.py::test_infra_r8_*`(임시 한도 24GiB) | 완료 |
 | T2 | INFRA-R21 | `tests/static/test_declarations.py::test_infra_r21_*`(버전 고정, 차트의 기본 비밀값 없음, TLS), `tests/cluster/test_registry.py::test_infra_r21_*`(익명·평문 거부), `tests/cluster/test_gitops.py::test_infra_r10_*` | 완료 |
 | T3 | INFRA-R22 | `tests/static/test_registry_setup.py::test_infra_r22_*`(초기 설정이 만드는 프로젝트와 계정의 권한), `tests/cluster/test_registry.py::test_infra_r22_*`(올리는 계정은 올리기, 받는 계정은 받기만) | 완료 |
-| T4 | INFRA-R16 | `tests/static/test_declarations.py::test_infra_r16_*`(태그 40자, 저장소 주소, 잡 셋), `tests/cluster/test_streaming_job.py::test_infra_r16_*`(잡 셋 실행 중, 카탈로그 계정의 `silver`·`gold` 권한) | 대기 |
-| T5 | INFRA-R23 | `tests/static/test_images.py::test_infra_r23_*`(`images.sh`가 없는 태그만 빌드하고, 실패하면 이미지 이름을 출력한다), `tests/cluster/test_lifecycle.py::test_infra_r23_*`(새 클러스터에서 `up.sh` 하나로 잡 셋 실행 중) | 대기 |
+| T4 | INFRA-R16 | `tests/static/test_declarations.py::test_infra_r16_*`(태그 40자, 저장소 주소, 잡 셋), `tests/cluster/test_streaming_job.py::test_infra_r16_*`(잡 셋 실행 중, 카탈로그 계정의 `silver`·`gold` 권한) | 완료 |
+| T5 | INFRA-R23 | `tests/static/test_images.py::test_infra_r23_*`(`images.sh`가 없는 태그만 빌드하고, 실패하면 이미지 이름을 출력한다), `tests/cluster/test_lifecycle.py::test_infra_r23_*`(새 클러스터에서 `up.sh` 하나로 잡 셋 실행 중) | 완료 |
 | T6 | INFRA-R8 | `tests/static/test_declarations.py::test_infra_r8_*`(실측으로 낮춘 상한과 한도). 낮춘 뒤 `uv run pytest -m cluster`와 메인 `e2e/`가 통과한다 | 대기 |
 
 T2를 시작할 때 메인 설계의 "구현 전에 실측으로 확인할 것" 가운데 노드의 저장소 설정(`certs.d`), 이 Mac의 Docker에서 올리기, 차트와 CloudNativePG의 TLS 접속을 먼저 확인한다. T3에서 로봇 계정의 비밀값 넣기를 확인한다. 안 되면 멈추고 설계를 고친다.

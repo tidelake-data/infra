@@ -1,0 +1,17 @@
+# silver를 이어 읽어 gold의 세 테이블을 집계하는 잡(jobs/gold-behavior). 같은 행을 Iceberg와 ClickHouse로 보낸다.
+jar: /opt/flink/usrlib/gold-behavior.jar
+env:
+  CLICKHOUSE_URL: https://clickhouse.clickhouse.svc:8443
+  CLICKHOUSE_USER: streaming
+secretEnv:
+  CLICKHOUSE_PASSWORD: {secret: clickhouse-streaming, key: password}
+# 넉넉히 준 값이다. 전부 띄워 잰 뒤 낮춘다(메인 레포 변경 007).
+jobManager:
+  resources:
+    requests: {cpu: 250m, memory: 1Gi}
+    limits: {cpu: "1", memory: 1Gi}
+taskManager:
+  replicas: 1
+  resources:
+    requests: {cpu: 500m, memory: 2Gi}
+    limits: {cpu: "2", memory: 2Gi}

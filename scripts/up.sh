@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # 로컬 클러스터와 모든 구성 요소를 띄운다(INFRA-R1). 다시 실행해도 결과가 같다(INFRA-R3).
 #
-# 직접 하는 일은 클러스터 생성, Argo CD 설치, 루트 Application 적용, 로컬 Secret 생성뿐이다.
+# 직접 하는 일은 클러스터 생성, Argo CD 설치, 루트 Application 적용, 로컬 Secret 생성,
+# 잡 이미지를 저장소에 올리는 것뿐이다.
 # 나머지는 Argo CD가 GitHub의 push된 커밋에서 반영한다(INFRA-R10).
 #
 # 환경변수:
@@ -51,14 +52,28 @@ install_argocd() {
     --wait --timeout 10m >/dev/null
 }
 
+# 다른 커밋의 반영이 끝나지 않고 걸려 있으면 끝낸다. 준비되지 않는 구성 요소를 기다리는 반영은
+# 끝나지 않고, 그동안에는 그것을 고친 커밋도 반영되지 않기 때문이다.
+end_stale_sync() {
+  local running
+  running="$(kubectl --namespace argocd get application root --ignore-not-found --output \
+    'jsonpath={.status.operationState.phase} {.status.operationState.operation.sync.revision}')"
+  if [[ "$running" == Running\ * && "$running" != "Running $REVISION" ]]; then
+    log "이전 커밋의 반영이 걸려 있어 끝낸다(${running#Running })"
+    kubectl --namespace argocd patch application root --type merge \
+      --patch '{"status": {"operationState": {"phase": "Terminating"}}}' >/dev/null
+  fi
+}
+
 apply_root() {
   log "루트 Application을 적용한다(커밋 $REVISION)"
+  end_stale_sync
   helm upgrade --install root argocd/root --namespace argocd --set "revision=$REVISION" >/dev/null
 }
 
 applications() {
   kubectl --namespace argocd get applications \
-    --output jsonpath='{range .items[*]}{.metadata.name} {.status.sync.status} {.status.health.status}{"\n"}{end}' \
+    --output jsonpath='{range .items[*]}{.metadata.name} {.status.sync.status} {.status.health.status} {.status.sync.revision}{.status.sync.revisions}{"\n"}{end}' \
     2>/dev/null || true
 }
 
@@ -66,7 +81,19 @@ all_ready() {
   local listed
   listed="$(applications)"
   # 루트가 준비됐다는 것은 자식 Application이 모두 만들어지고 준비됐다는 뜻이다.
-  grep -qx "root Synced Healthy" <<<"$listed" && ! grep -qv " Synced Healthy$" <<<"$listed"
+  # 이번 커밋을 반영한 상태만 친다. 떠 있는 클러스터에서 다시 실행하면 이전 커밋의
+  # Synced, Healthy가 남아 있어, 커밋을 보지 않으면 반영되기 전에 끝난다(INFRA-R3).
+  grep -q "^root Synced Healthy .*$REVISION" <<<"$listed" &&
+    ! grep -qv " Synced Healthy .*$REVISION" <<<"$listed"
+}
+
+registry_ready() {
+  # 저장소에 프로젝트와 계정까지 만들어져야 이미지를 올릴 수 있다.
+  applications | grep -q "^registry-setup Synced Healthy .*$REVISION"
+}
+
+schema_registry_ready() {
+  applications | grep -q "^schema-registry Synced Healthy .*$REVISION"
 }
 
 namespaces_exist() {
@@ -89,11 +116,15 @@ read_secret() {
   kubectl --namespace "$1" get secret "$2" --output "jsonpath={.data.$3}" | base64 --decode
 }
 
-write_connection_info() {
-  log "접속 정보를 $CONNECTION_FILE 과 $LOCAL_DIR/ca 에 쓴다"
+write_ca_files() {
   mkdir -p "$LOCAL_DIR/ca"
   read_secret kafka tidelake-cluster-ca-cert 'ca\.crt' >"$LOCAL_DIR/ca/kafka-ca.crt"
   read_secret cert-manager local-root-ca 'tls\.crt' >"$LOCAL_DIR/ca/local-ca.crt"
+}
+
+write_connection_info() {
+  log "접속 정보를 $CONNECTION_FILE 과 $LOCAL_DIR/ca 에 쓴다"
+  write_ca_files
   umask 077
   {
     echo "KUBECONFIG=$KUBECONFIG"
@@ -143,8 +174,14 @@ DEADLINE=$(($(date +%s) + UP_TIMEOUT))
 # 네임스페이스는 Argo CD가 만든다. 생긴 뒤에 그 안에 로컬 Secret을 넣는다.
 wait_for "네임스페이스 kafka, storage, catalog, flink, clickhouse, registry" namespaces_exist
 "$REPO_ROOT/scripts/secrets.sh"
+# 생산자는 스키마를 등록하지 않으므로 띄울 때 계약의 스키마를 넣어 둔다(INGEST-R7).
+# bronze 잡이 격리 토픽의 스키마를 읽으므로 잡을 기다리기 전에 넣는다(INFRA-R23).
+wait_for "스키마 레지스트리" schema_registry_ready
+write_ca_files
+"$REPO_ROOT/scripts/register-schemas.sh"
+# 새 클러스터의 저장소는 비어 있다. 잡이 뜨기 전에 고정한 커밋의 이미지를 채운다(INFRA-R23).
+wait_for "이미지 저장소와 그 계정" registry_ready
+"$REPO_ROOT/scripts/images.sh"
 wait_for "Application 전체가 Synced, Healthy" all_ready
 write_connection_info
-# 생산자는 스키마를 등록하지 않으므로 띄울 때 계약의 스키마를 넣어 둔다(INGEST-R7).
-"$REPO_ROOT/scripts/register-schemas.sh"
 log "준비 완료"
