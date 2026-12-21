@@ -1,0 +1,2 @@
+# 스크립트가 불러 쓰는 scripts/cluster.sh를 따라가 검사한다. 커밋 전 hook은 바뀐 파일만 넘겨서 이 설정이 없으면 SC1091로 실패한다.
+external-sources=true

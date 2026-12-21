@@ -1,0 +1,19 @@
+# ClickHouse 한 대와 그 계정. 오퍼레이터 다음에 반영한다.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: clickhouse
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "4"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: clickhouse
+  source:
+    repoURL: {{ .Values.repoURL }}
+    targetRevision: {{ required "revision을 지정한다" .Values.revision | quote }}
+    path: platform/clickhouse
+  {{- include "local-apps.common" . | nindent 2 }}

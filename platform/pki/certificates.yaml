@@ -88,3 +88,26 @@ spec:
     name: local-ca
     kind: ClusterIssuer
     group: cert-manager.io
+---
+# ClickHouse의 HTTPS 접속점. 오퍼레이터는 호스트마다의 서비스 이름(chi-...)으로 붙어 인증서를 검증하므로 그 이름도 넣는다.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: clickhouse-tls
+  namespace: clickhouse
+spec:
+  secretName: clickhouse-tls
+  dnsNames:
+    - localhost
+    - clickhouse
+    - clickhouse.clickhouse
+    - clickhouse.clickhouse.svc
+    - clickhouse.clickhouse.svc.cluster.local
+    - "*.clickhouse.svc"
+    - "*.clickhouse.svc.cluster.local"
+  ipAddresses:
+    - 127.0.0.1
+  issuerRef:
+    name: local-ca
+    kind: ClusterIssuer
+    group: cert-manager.io

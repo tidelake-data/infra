@@ -77,6 +77,34 @@ def test_containers_reads_strimzi_resources() -> None:
     assert all(c.long_running for c in found)
 
 
+def test_containers_reads_clickhouse_installations() -> None:
+    container = {
+        "name": "clickhouse",
+        "image": "clickhouse/clickhouse-server:1.2.3.4",
+        "resources": {"limits": {"memory": "2Gi"}},
+    }
+    installation = {
+        "apiVersion": "clickhouse.altinity.com/v1",
+        "kind": "ClickHouseInstallation",
+        "metadata": {"name": "ch"},
+        "spec": {
+            "configuration": {
+                "clusters": [{"name": "main", "layout": {"shardsCount": 1, "replicasCount": 2}}]
+            },
+            "templates": {
+                "podTemplates": [{"name": "server", "spec": {"containers": [container]}}]
+            },
+        },
+    }
+
+    found = manifests.containers([installation])
+
+    assert [(c.owner, c.name, c.image, c.replicas, c.long_running) for c in found] == [
+        ("ClickHouseInstallation/ch", "clickhouse", "clickhouse/clickhouse-server:1.2.3.4", 2, True)
+    ]
+    assert found[0].memory_limit_bytes == 2 * 2**30
+
+
 def test_containers_reads_cloudnative_pg_clusters() -> None:
     cluster = {
         "apiVersion": "postgresql.cnpg.io/v1",

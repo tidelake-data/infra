@@ -70,7 +70,7 @@ all_ready() {
 }
 
 namespaces_exist() {
-  kubectl get namespace kafka storage catalog flink >/dev/null 2>&1
+  kubectl get namespace kafka storage catalog flink clickhouse >/dev/null 2>&1
 }
 
 wait_for() {
@@ -120,6 +120,9 @@ write_connection_info() {
     echo "CATALOG_STREAMING_CLIENT_SECRET=$(read_secret catalog polaris-principal-streaming client-secret)"
     echo "CATALOG_E2E_CLIENT_ID=$(read_secret catalog polaris-principal-e2e client-id)"
     echo "CATALOG_E2E_CLIENT_SECRET=$(read_secret catalog polaris-principal-e2e client-secret)"
+    echo "CLICKHOUSE_URL=https://localhost:8443"
+    echo "CLICKHOUSE_STREAMING_PASSWORD=$(read_secret clickhouse clickhouse-users streaming-password)"
+    echo "CLICKHOUSE_E2E_PASSWORD=$(read_secret clickhouse clickhouse-users e2e-password)"
   } >"$CONNECTION_FILE"
 }
 
@@ -129,7 +132,7 @@ install_argocd
 apply_root
 DEADLINE=$(($(date +%s) + UP_TIMEOUT))
 # 네임스페이스는 Argo CD가 만든다. 생긴 뒤에 그 안에 로컬 Secret을 넣는다.
-wait_for "네임스페이스 kafka, storage, catalog, flink" namespaces_exist
+wait_for "네임스페이스 kafka, storage, catalog, flink, clickhouse" namespaces_exist
 "$REPO_ROOT/scripts/secrets.sh"
 wait_for "Application 전체가 Synced, Healthy" all_ready
 write_connection_info

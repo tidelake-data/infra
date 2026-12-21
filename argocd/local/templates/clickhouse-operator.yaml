@@ -1,0 +1,23 @@
+# ClickHouse를 선언(ClickHouseInstallation)으로 띄우고 관리하는 Altinity 오퍼레이터.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: clickhouse-operator
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: clickhouse
+  sources:
+    - repoURL: https://docs.altinity.com/clickhouse-operator/
+      chart: altinity-clickhouse-operator
+      targetRevision: 0.28.0
+      helm:
+        valueFiles:
+          - $values/environments/local/clickhouse-operator.values.yaml
+    {{- include "local-apps.valuesRef" . | nindent 4 }}
+  {{- include "local-apps.common" . | nindent 2 }}

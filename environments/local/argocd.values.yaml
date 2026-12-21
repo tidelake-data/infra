@@ -51,3 +51,17 @@ configs:
         end
       end
       return hs
+    # ClickHouse가 실제로 뜬 뒤에 준비된 것으로 친다. 이 판정이 없으면 선언이 들어가기만 해도 Healthy가 된다.
+    resource.customizations.health.clickhouse.altinity.com_ClickHouseInstallation: |
+      hs = {}
+      hs.status = "Progressing"
+      hs.message = ""
+      if obj.status ~= nil and obj.status.status ~= nil then
+        hs.message = obj.status.status
+        if obj.status.status == "Completed" then
+          hs.status = "Healthy"
+        elseif obj.status.status == "Aborted" then
+          hs.status = "Degraded"
+        end
+      end
+      return hs

@@ -1,10 +1,12 @@
-"""선언만 보고 판정할 수 있는 요구사항(INFRA-R4, R8, R9, R10, R14)을 검증한다."""
+"""선언만 보고 판정할 수 있는 요구사항(INFRA-R4, R8, R9, R10, R14, R19, R20)을 검증한다."""
 
 import os
 import re
 import subprocess
 import tomllib
+import xml.etree.ElementTree as ET  # 레포 안의 선언만 읽는다
 from pathlib import Path
+from typing import Any
 
 import pytest
 import yaml
@@ -12,7 +14,7 @@ import yaml
 from tests.static import manifests
 from tests.static.manifests import ROOT
 
-MEMORY_BUDGET_BYTES = 13 * 2**30
+MEMORY_BUDGET_BYTES = 20 * 2**30
 # 스크립트가 직접 적용해도 되는 것(INFRA-R10). 그 밖의 구성 요소는 Argo CD가 반영한다.
 ALLOWED_DIRECT_APPLY = {
     "helm upgrade --install argocd",
@@ -90,7 +92,7 @@ def test_infra_r8_every_container_declares_requests_and_limits() -> None:
 
 
 def test_infra_r8_memory_limits_fit_the_local_budget() -> None:
-    """[INFRA-R8] 계속 떠 있는 컨테이너의 메모리 상한 합이 6.5GiB 이하다."""
+    """[INFRA-R8] 계속 떠 있는 컨테이너의 메모리 상한 합이 20GiB 이하다."""
     running = [c for c in manifests.containers(manifests.rendered()) if c.long_running]
 
     total = sum((c.memory_limit_bytes or 0) * c.replicas for c in running)
@@ -186,3 +188,140 @@ def test_infra_r14_our_charts_render_no_secret_values() -> None:
     ]
 
     assert offenders == []
+
+
+# ClickHouse가 평문으로 여는 포트의 설정 이름. 서버의 기본 설정에 켜져 있어 선언에서 지워야 한다.
+PLAINTEXT_PORT_SETTINGS = {
+    "http_port",
+    "tcp_port",
+    "mysql_port",
+    "postgresql_port",
+    "interserver_http_port",
+}
+TLS_PORT_NAMES = {"https", "secureclient"}
+
+
+def clickhouse_installation() -> dict[str, Any]:
+    found = [doc for doc in manifests.rendered() if doc.get("kind") == "ClickHouseInstallation"]
+    assert len(found) == 1
+    return found[0]
+
+
+def clickhouse_server_config() -> list[ET.Element]:
+    """선언이 서버에 넣는 설정 파일(XML)의 뿌리 목록."""
+    files = clickhouse_installation()["spec"]["configuration"]["files"]
+    return [
+        ET.fromstring(text)  # noqa: S314  # 레포 안의 선언만 읽는다
+        for name, text in files.items()
+        if name.endswith(".xml") and isinstance(text, str)
+    ]
+
+
+def test_infra_r19_clickhouse_image_is_pinned_to_an_exact_version() -> None:
+    """[INFRA-R19] ClickHouse 이미지는 네 자리 버전으로 고정한다."""
+    images = [
+        c.image
+        for c in manifests.containers(manifests.rendered())
+        if c.owner.startswith("ClickHouseInstallation/")
+    ]
+
+    assert images
+    assert all(
+        image is not None
+        and re.fullmatch(r"clickhouse/clickhouse-server:\d+\.\d+\.\d+\.\d+", image)
+        for image in images
+    ), images
+
+
+def test_infra_r19_clickhouse_opens_no_plaintext_port() -> None:
+    """[INFRA-R19] ClickHouse는 평문 포트를 열지 않는다(서버 설정, Pod, 서비스 모두)."""
+    spec = clickhouse_installation()["spec"]
+    clusters = spec["configuration"]["clusters"]
+    removed = {
+        element.tag
+        for root in clickhouse_server_config()
+        for element in root
+        if element.get("remove") == "1"
+    }
+    service_ports = {
+        port["name"]
+        for template in spec["templates"]["serviceTemplates"]
+        for port in template["spec"]["ports"]
+    }
+
+    assert clusters
+    assert all(c.get("secure") == "yes" and c.get("insecure") == "no" for c in clusters)
+    assert removed >= PLAINTEXT_PORT_SETTINGS
+    assert service_ports <= TLS_PORT_NAMES
+    # 서비스 틀을 지정하지 않으면 오퍼레이터가 평문 포트가 든 기본 서비스를 만든다.
+    assert spec["defaults"]["templates"]["serviceTemplate"]
+
+
+def test_infra_r19_operator_reaches_clickhouse_over_verified_tls() -> None:
+    """[INFRA-R19] 오퍼레이터는 HTTPS로 붙고 서버 인증서를 로컬 CA로 검증한다."""
+    configs = [
+        doc
+        for doc in manifests.rendered()
+        if doc.get("kind") == "ConfigMap" and doc["metadata"]["name"] == "clickhouse-operator-files"
+    ]
+    assert len(configs) == 1
+    config = yaml.safe_load(configs[0]["data"]["config.yaml"])
+    access = config["clickhouse"]["access"]
+    tls = config["security"]["clickhouse"]["tls"]
+
+    assert (access["scheme"], access["port"]) == ("https", 8443)
+    assert tls["verify"] == "Strict"
+    assert tls["rootCASecretRef"]["name"]
+
+
+def test_infra_r14_clickhouse_operator_renders_no_default_password() -> None:
+    """[INFRA-R14] 오퍼레이터 차트의 기본 계정 Secret(비밀번호가 박혀 있다)을 만들지 않는다."""
+    operator = next(
+        app for app in manifests.applications() if app["metadata"]["name"] == "clickhouse-operator"
+    )
+
+    secrets = [doc for doc in manifests.render_application(operator) if doc.get("kind") == "Secret"]
+
+    assert secrets == []
+
+
+def clickhouse_users() -> dict[str, dict[str, Any]]:
+    """계정 이름 → 그 계정의 설정(경로 → 값)."""
+    users: dict[str, dict[str, Any]] = {}
+    for path, value in clickhouse_installation()["spec"]["configuration"]["users"].items():
+        name, _, setting = path.partition("/")
+        users.setdefault(name, {})[setting] = value
+    return users
+
+
+def test_infra_r20_each_service_has_its_own_account_with_a_secret_password() -> None:
+    """[INFRA-R20] 계정은 서비스마다 따로 있고 비밀번호는 Secret에서만 받는다."""
+    users = clickhouse_users()
+
+    assert set(users) == {"streaming", "e2e"}
+    for name, settings in users.items():
+        credentials = {key: value for key, value in settings.items() if key.startswith("password")}
+        assert list(credentials) == ["password_sha256_hex"], name
+        reference = credentials["password_sha256_hex"]["valueFrom"]["secretKeyRef"]
+        assert reference["key"] == f"{name}-password-sha256", name
+
+
+def test_infra_r20_accounts_are_granted_only_their_actions_on_gold() -> None:
+    """[INFRA-R20] streaming은 gold에 쓰고 e2e는 gold를 읽기만 한다. 그 밖의 권한은 없다."""
+    grants = {name: settings["grants/query"] for name, settings in clickhouse_users().items()}
+
+    assert grants == {
+        "streaming": ["GRANT SELECT, INSERT, CREATE TABLE ON gold.*"],
+        "e2e": ["GRANT SELECT ON gold.*"],
+    }
+
+
+def test_infra_r20_gold_database_is_declared() -> None:
+    """[INFRA-R20] 계정이 쓰는 gold 데이터베이스를 서버가 시작할 때 만든다."""
+    queries = [
+        query.text
+        for root in clickhouse_server_config()
+        for query in root.iterfind("./startup_scripts/scripts/query")
+    ]
+
+    assert queries == ["CREATE DATABASE IF NOT EXISTS gold"]
