@@ -1,4 +1,4 @@
-"""띄우고 지우는 명령의 동작(INFRA-R1, R2, R3). 클러스터를 직접 만들고 지우므로 따로 돌린다.
+"""띄우고 지우는 명령의 동작(INFRA-R1, R2, R3, R23). 클러스터를 직접 만들고 지우므로 따로 돌린다.
 
 uv run pytest -m lifecycle    # 없는 상태에서 시작해 띄운 채로 끝난다
 uv run pytest -m teardown     # 지운다
@@ -50,6 +50,28 @@ def test_infra_r1_r3_up_succeeds_and_rerun_changes_nothing() -> None:
     assert second.returncode == 0, second.stderr[-3000:] + second.stdout[-6000:]
     assert before
     assert pod_uids() == before
+
+
+@pytest.mark.lifecycle
+def test_infra_r23_fresh_cluster_ends_with_the_streaming_jobs_running() -> None:
+    """[INFRA-R23] 저장소가 비어 있던 새 클러스터에서 `up.sh`가 끝나면 잡 셋이 실행 중이다."""
+    states = run(
+        "kubectl",
+        "get",
+        "flinkdeployments",
+        "--namespace",
+        "flink",
+        "--output",
+        "jsonpath={range .items[*]}{.metadata.name}={.status.jobStatus.state}{'\\n'}{end}",
+        env=KUBECONFIG,
+    )
+
+    assert states.returncode == 0, states.stderr
+    assert sorted(states.stdout.split()) == [
+        "bronze-behavior=RUNNING",
+        "gold-behavior=RUNNING",
+        "silver-behavior=RUNNING",
+    ]
 
 
 @pytest.mark.teardown
