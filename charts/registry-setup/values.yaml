@@ -1,0 +1,12 @@
+# 환경마다 다른 값은 environments/<환경>/registry-setup.values.yaml에 둔다.
+image:
+  repository: python
+  tag: ""                             # 환경 값 파일에서 정확한 버전으로 고정한다
+harbor:
+  url: ""
+  adminSecret: harbor-secrets         # 키 HARBOR_ADMIN_PASSWORD
+  caSecret: ""                        # 키 ca.crt
+  project: ""
+# 계정마다 Secret harbor-robot-<name>(키 username, secret)이 있어야 한다.
+robots: []
+resources: {}

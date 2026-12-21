@@ -1,0 +1,59 @@
+{{- $script := .Files.Get "files/harbor_setup.py" -}}
+{{- /* Job은 고칠 수 없으므로, 스크립트나 값이 바뀌면 이름이 바뀌어 새 Job이 돈다. */ -}}
+{{- $revision := printf "%s%s" $script (toJson .Values) | sha256sum | trunc 8 -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-script
+data:
+  harbor_setup.py: |
+    {{- $script | nindent 4 }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ .Release.Name }}-{{ $revision }}
+spec:
+  backoffLimit: 6
+  template:
+    spec:
+      restartPolicy: OnFailure
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+      containers:
+        - name: setup
+          image: {{ .Values.image.repository }}:{{ required "image.tag를 지정한다" .Values.image.tag }}
+          command: ["python3", "/opt/setup/harbor_setup.py"]
+          env:
+            - {name: HARBOR_URL, value: {{ required "harbor.url을 지정한다" .Values.harbor.url | quote }}}
+            - {name: HARBOR_PROJECT, value: {{ required "harbor.project를 지정한다" .Values.harbor.project | quote }}}
+            - {name: HARBOR_CA_FILE, value: /etc/ca/ca.crt}
+            - {name: HARBOR_ADMIN_FILE, value: /etc/admin/HARBOR_ADMIN_PASSWORD}
+            - {name: ROBOTS, value: {{ toJson .Values.robots | quote }}}
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            - {name: script, mountPath: /opt/setup, readOnly: true}
+            - {name: ca, mountPath: /etc/ca, readOnly: true}
+            - {name: admin, mountPath: /etc/admin, readOnly: true}
+            {{- range .Values.robots }}
+            - {name: robot-{{ .name }}, mountPath: /etc/robots/{{ .name }}, readOnly: true}
+            {{- end }}
+      volumes:
+        - name: script
+          configMap: {name: {{ .Release.Name }}-script}
+        - name: ca
+          secret:
+            secretName: {{ required "harbor.caSecret을 지정한다" .Values.harbor.caSecret }}
+            items: [{key: ca.crt, path: ca.crt}]
+        - name: admin
+          secret:
+            secretName: {{ .Values.harbor.adminSecret }}
+            # 관리자 비밀번호만 꺼낸다. 같은 Secret의 다른 값은 Job에 주지 않는다.
+            items: [{key: HARBOR_ADMIN_PASSWORD, path: HARBOR_ADMIN_PASSWORD}]
+        {{- range .Values.robots }}
+        - name: robot-{{ .name }}
+          secret: {secretName: harbor-robot-{{ .name }}}
+        {{- end }}

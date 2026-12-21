@@ -12,6 +12,7 @@
 | `argocd/local/` | 구성 요소별 Application과 반영 순서(sync wave) |
 | `platform/<구성 요소>/` | 기성 시스템의 선언(Kafka, 토픽, 사용자, 인증서, ClickHouse와 그 계정 등) |
 | `charts/schema-registry/` | 직접 만든 스키마 레지스트리 차트 |
+| `charts/catalog-setup/`, `charts/registry-setup/` | 카탈로그와 이미지 저장소의 초기 설정 Job(계정, 권한). 다시 실행해도 결과가 같다 |
 | `environments/local/` | 구성 요소별 values(자원 상한, 포트, 버전) |
 | `scripts/` | `up.sh`(띄우기), `down.sh`(지우기), `secrets.sh`(로컬 Secret), `status.sh`(상태 출력) |
 | `contracts.lock` | 맞추는 `contracts`의 버전과 커밋 |

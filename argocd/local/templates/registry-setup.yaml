@@ -1,0 +1,23 @@
+# 이미지 저장소에 프로젝트와 계정을 만든다. Harbor가 뜬 뒤에 반영한다.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: registry-setup
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "6"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: registry
+  sources:
+    - repoURL: {{ .Values.repoURL }}
+      targetRevision: {{ required "revision을 지정한다" .Values.revision | quote }}
+      path: charts/registry-setup
+      helm:
+        valueFiles:
+          - $values/environments/local/registry-setup.values.yaml
+    {{- include "local-apps.valuesRef" . | nindent 4 }}
+  {{- include "local-apps.common" . | nindent 2 }}

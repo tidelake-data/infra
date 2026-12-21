@@ -31,6 +31,8 @@ class Connection:
     clickhouse_e2e_password: str
     image_registry_url: str
     image_registry_admin_password: str
+    image_registry_push: tuple[str, str]
+    image_registry_pull: tuple[str, str]
 
 
 @pytest.fixture(scope="session")
@@ -56,6 +58,8 @@ def connection() -> Connection:
         clickhouse_e2e_password=env["CLICKHOUSE_E2E_PASSWORD"],
         image_registry_url=env["IMAGE_REGISTRY_URL"],
         image_registry_admin_password=env["IMAGE_REGISTRY_ADMIN_PASSWORD"],
+        image_registry_push=(env["IMAGE_REGISTRY_PUSH_USER"], env["IMAGE_REGISTRY_PUSH_PASSWORD"]),
+        image_registry_pull=(env["IMAGE_REGISTRY_PULL_USER"], env["IMAGE_REGISTRY_PULL_PASSWORD"]),
     )
 
 
