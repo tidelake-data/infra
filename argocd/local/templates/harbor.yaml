@@ -1,0 +1,23 @@
+# 이미지 저장소(Harbor). DB와 인증서가 준비된 뒤에 반영한다.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: harbor
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "5"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: registry
+  sources:
+    - repoURL: https://helm.goharbor.io
+      chart: harbor
+      targetRevision: 1.20.0
+      helm:
+        valueFiles:
+          - $values/environments/local/harbor.values.yaml
+    {{- include "local-apps.valuesRef" . | nindent 4 }}
+  {{- include "local-apps.common" . | nindent 2 }}

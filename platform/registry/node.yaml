@@ -1,0 +1,87 @@
+# 노드와 호스트가 저장소에 붙는 길(INFRA-R21).
+#
+# 이미지 이름의 주소(localhost:8444)는 호스트와 노드에서 같아야 한다. 저장소가 토큰을 받을 주소로
+# 자기 외부 주소를 알려 주기 때문에, 노드의 containerd도 localhost:8444로 토큰을 받으러 간다.
+# 그래서 노드의 8444에서 Harbor의 HTTPS 포트로 TCP를 그대로 넘긴다. TLS는 Harbor에서 끝난다.
+# kind/cluster.yaml의 호스트 포트 8444도 이 포트로 이어진다.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: registry-node
+  namespace: registry
+data:
+  # containerd가 이미지를 받을 때마다 읽는 저장소별 설정. 로컬 CA로 인증서를 검증한다.
+  hosts.toml: |
+    server = "https://localhost:8444"
+
+    [host."https://localhost:8444"]
+      capabilities = ["pull", "resolve"]
+      ca = "/etc/containerd/certs.d/localhost:8444/ca.crt"
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: registry-node
+  namespace: registry
+spec:
+  selector:
+    matchLabels:
+      app: registry-node
+  template:
+    metadata:
+      labels:
+        app: registry-node
+    spec:
+      hostNetwork: true
+      # 호스트 네트워크에서도 클러스터의 서비스 이름을 찾는다.
+      dnsPolicy: ClusterFirstWithHostNet
+      automountServiceAccountToken: false
+      tolerations:
+        - operator: Exists
+      initContainers:
+        # 스크립트가 노드를 직접 고치지 않도록 설정 파일을 여기서 써 넣는다(INFRA-R10).
+        - name: trust
+          image: alpine/socat:1.8.0.3
+          command:
+            - sh
+            - -c
+            - |
+              set -eu
+              mkdir -p "/host/localhost:8444"
+              cp /config/hosts.toml /tls/ca.crt "/host/localhost:8444/"
+          resources:
+            requests: {cpu: 10m, memory: 16Mi}
+            limits: {cpu: 100m, memory: 32Mi}
+          volumeMounts:
+            - {name: certs-d, mountPath: /host}
+            - {name: config, mountPath: /config, readOnly: true}
+            - {name: tls, mountPath: /tls, readOnly: true}
+      containers:
+        - name: forward
+          image: alpine/socat:1.8.0.3
+          args:
+            - TCP-LISTEN:8444,fork,reuseaddr
+            - TCP:harbor.registry.svc.cluster.local:443
+          ports:
+            - {name: https, containerPort: 8444, hostPort: 8444}
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65534
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          readinessProbe:
+            tcpSocket: {port: 8444}
+          resources:
+            requests: {cpu: 10m, memory: 16Mi}
+            limits: {cpu: 500m, memory: 64Mi}
+      volumes:
+        - name: certs-d
+          hostPath:
+            path: /etc/containerd/certs.d
+            type: DirectoryOrCreate
+        - name: config
+          configMap: {name: registry-node}
+        - name: tls
+          secret:
+            secretName: harbor-tls
+            items: [{key: ca.crt, path: ca.crt}]

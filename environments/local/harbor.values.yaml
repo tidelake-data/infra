@@ -1,0 +1,85 @@
+# Harbor 차트 1.20.0(Harbor 2.16.0). 스트리밍 잡 이미지를 두는 저장소다(INFRA-R21).
+# 차트의 기본값에는 관리자 비밀번호, 암호화 키, 구성 요소 사이의 비밀값이 적혀 있다.
+# 모두 scripts/secrets.sh가 만든 Secret(harbor-secrets)에서 받는다(INFRA-R14).
+expose:
+  # 노드 밖으로는 platform/registry/node.yaml이 TCP를 그대로 넘긴다. TLS는 여기서 끝난다.
+  type: clusterIP
+  tls:
+    enabled: true
+    certSource: secret
+    secret:
+      secretName: harbor-tls
+# 토큰을 받는 주소도 이 값에서 나온다. 호스트와 노드가 같은 주소로 붙어야 한다.
+externalURL: https://localhost:8444
+persistence:
+  # 차트가 붙이는 보존 표시를 뺀다. 클러스터를 지우면 이미지도 지워지고 up.sh가 다시 채운다(INFRA-R23).
+  resourcePolicy: ""
+  persistentVolumeClaim:
+    registry:
+      size: 10Gi
+existingSecretAdminPassword: harbor-secrets
+existingSecretSecretKey: harbor-secrets
+internalTLS:
+  # 구성 요소 사이의 인증서도 로컬 CA가 발급한다(platform/pki). 차트가 만들면 렌더링할 때마다 바뀐다.
+  enabled: true
+  certSource: secret
+  core: {secretName: harbor-core-internal-tls}
+  jobservice: {secretName: harbor-jobservice-internal-tls}
+  registry: {secretName: harbor-registry-internal-tls}
+  portal: {secretName: harbor-portal-internal-tls}
+# DB 서버 인증서를 발급한 CA(CloudNativePG가 만든다).
+caBundleSecretName: registry-db-ca
+nginx:
+  resources:
+    requests: {cpu: 20m, memory: 32Mi}
+    limits: {cpu: 500m, memory: 128Mi}
+portal:
+  resources:
+    requests: {cpu: 10m, memory: 32Mi}
+    limits: {cpu: 200m, memory: 128Mi}
+core:
+  existingSecret: harbor-secrets
+  existingXsrfSecret: harbor-secrets
+  # 토큰 서명 키. 인증서 Secret을 그대로 쓴다.
+  secretName: harbor-token
+  extraEnvVars:
+    - {name: PGSSLROOTCERT, value: /harbor_cust_cert/custom-ca.crt}
+  resources:
+    requests: {cpu: 50m, memory: 128Mi}
+    limits: {cpu: "1", memory: 512Mi}
+jobservice:
+  existingSecret: harbor-secrets
+  extraEnvVars:
+    - {name: PGSSLROOTCERT, value: /harbor_cust_cert/custom-ca.crt}
+  resources:
+    requests: {cpu: 20m, memory: 64Mi}
+    limits: {cpu: 500m, memory: 256Mi}
+registry:
+  existingSecret: harbor-secrets
+  credentials:
+    existingSecret: harbor-secrets
+  registry:
+    resources:
+      requests: {cpu: 50m, memory: 64Mi}
+      limits: {cpu: "1", memory: 512Mi}
+  controller:
+    resources:
+      requests: {cpu: 10m, memory: 32Mi}
+      limits: {cpu: 200m, memory: 128Mi}
+trivy:
+  # 취약점 검사는 범위 밖이다(메인 레포 변경 007).
+  enabled: false
+database:
+  # 차트의 내장 DB는 비밀번호를 values에 적어야 한다. CloudNativePG의 클러스터를 쓴다(platform/registry).
+  type: external
+  external:
+    host: registry-db-rw.registry.svc
+    username: harbor
+    coreDatabase: registry
+    existingSecret: registry-db-app
+    sslmode: verify-ca
+redis:
+  internal:
+    resources:
+      requests: {cpu: 20m, memory: 32Mi}
+      limits: {cpu: 500m, memory: 256Mi}

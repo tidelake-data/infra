@@ -111,3 +111,114 @@ spec:
     name: local-ca
     kind: ClusterIssuer
     group: cert-manager.io
+---
+# 이미지 저장소(Harbor)의 HTTPS 접속점. 호스트와 노드는 localhost로, 클러스터 안에서는 서비스 이름으로 붙는다.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: harbor-tls
+  namespace: registry
+spec:
+  secretName: harbor-tls
+  dnsNames:
+    - localhost
+    - harbor
+    - harbor.registry
+    - harbor.registry.svc
+    - harbor.registry.svc.cluster.local
+  ipAddresses:
+    - 127.0.0.1
+  issuerRef:
+    name: local-ca
+    kind: ClusterIssuer
+    group: cert-manager.io
+---
+# Harbor가 발급하는 토큰의 서명 키. 차트가 만들게 두면 렌더링할 때마다 바뀐다.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: harbor-token
+  namespace: registry
+spec:
+  secretName: harbor-token
+  commonName: harbor-token
+  issuerRef:
+    name: local-ca
+    kind: ClusterIssuer
+    group: cert-manager.io
+---
+# Harbor의 구성 요소 사이 TLS(core).
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: harbor-core-internal-tls
+  namespace: registry
+spec:
+  secretName: harbor-core-internal-tls
+  dnsNames:
+    - harbor-core
+    - harbor-core.registry.svc
+    - localhost
+  ipAddresses:
+    - 127.0.0.1
+  issuerRef:
+    name: local-ca
+    kind: ClusterIssuer
+    group: cert-manager.io
+---
+# Harbor의 구성 요소 사이 TLS(jobservice).
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: harbor-jobservice-internal-tls
+  namespace: registry
+spec:
+  secretName: harbor-jobservice-internal-tls
+  dnsNames:
+    - harbor-jobservice
+    - harbor-jobservice.registry.svc
+    - localhost
+  ipAddresses:
+    - 127.0.0.1
+  issuerRef:
+    name: local-ca
+    kind: ClusterIssuer
+    group: cert-manager.io
+---
+# Harbor의 구성 요소 사이 TLS(registry).
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: harbor-registry-internal-tls
+  namespace: registry
+spec:
+  secretName: harbor-registry-internal-tls
+  dnsNames:
+    - harbor-registry
+    - harbor-registry.registry.svc
+    - localhost
+  ipAddresses:
+    - 127.0.0.1
+  issuerRef:
+    name: local-ca
+    kind: ClusterIssuer
+    group: cert-manager.io
+---
+# Harbor의 구성 요소 사이 TLS(portal).
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: harbor-portal-internal-tls
+  namespace: registry
+spec:
+  secretName: harbor-portal-internal-tls
+  dnsNames:
+    - harbor-portal
+    - harbor-portal.registry.svc
+    - localhost
+  ipAddresses:
+    - 127.0.0.1
+  issuerRef:
+    name: local-ca
+    kind: ClusterIssuer
+    group: cert-manager.io

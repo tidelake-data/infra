@@ -1,4 +1,4 @@
-# 로컬 클러스터. 노드 하나에 호스트 포트 다섯을 연결한다.
+# 로컬 클러스터. 노드 하나에 호스트 포트 여섯을 연결한다.
 # 호스트 포트는 구성 요소의 NodePort로 이어진다. 번호를 바꾸면 environments/local/의 values도 함께 바꾼다.
 kind: Cluster
 apiVersion: kind.x-k8s.io/v1alpha4
@@ -27,4 +27,8 @@ nodes:
       # ClickHouse(HTTPS)
       - containerPort: 32443
         hostPort: 8443
+        listenAddress: "127.0.0.1"
+      # 이미지 저장소(HTTPS). NodePort가 아니라 노드의 8444에서 넘겨 준다(platform/registry/node.yaml).
+      - containerPort: 8444
+        hostPort: 8444
         listenAddress: "127.0.0.1"
