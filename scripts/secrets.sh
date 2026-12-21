@@ -197,9 +197,41 @@ harbor_secrets() {
     "--from-file=REGISTRY_HTPASSWD=$WORK_DIR/harbor-registry.htpasswd"
 }
 
+# 이미지 저장소의 로봇 계정(INFRA-R22). Harbor가 만든 값 대신 여기서 만든 값을 초기 설정 Job이 넣는다.
+# 로그인 이름은 Harbor가 붙이는 형식(robot$<프로젝트>+<이름>)이다. 다르면 Job이 실패한다.
+# 프로젝트와 계정 이름은 environments/local/registry-setup.values.yaml과 같아야 한다.
+HARBOR_PROJECT="tidelake"
+HARBOR_ROBOTS=(push pull)
+REGISTRY_ADDRESS="localhost:8444"
+
+harbor_robots() {
+  # 받는 계정의 사본을 마지막에 만든다. 이것이 있으면 아래가 모두 끝난 것이다.
+  if exists flink registry-pull; then
+    log "flink/registry-pull: 이미 있다"
+    return
+  fi
+  local name auth
+  for name in "${HARBOR_ROBOTS[@]}"; do
+    printf 'robot$%s+%s' "$HARBOR_PROJECT" "$name" >"$WORK_DIR/robot-$name.username"
+    printf 'Aa1%s' "$(random 24)" >"$WORK_DIR/robot-$name.secret"
+    report "registry/harbor-robot-$name" \
+      kubectl create secret generic "harbor-robot-$name" --namespace registry \
+      "--from-file=username=$WORK_DIR/robot-$name.username" \
+      "--from-file=secret=$WORK_DIR/robot-$name.secret"
+  done
+  # 노드가 잡 이미지를 받을 때 쓰는 사본(imagePullSecrets). 받는 계정만 넣는다.
+  auth="$(cat "$WORK_DIR/robot-pull.username" <(printf ':') "$WORK_DIR/robot-pull.secret" | base64 | tr -d '\n')"
+  printf '{"auths":{"%s":{"auth":"%s"}}}' "$REGISTRY_ADDRESS" "$auth" >"$WORK_DIR/registry-pull.json"
+  report "flink/registry-pull" \
+    kubectl create secret generic registry-pull --namespace flink \
+    --type=kubernetes.io/dockerconfigjson \
+    "--from-file=.dockerconfigjson=$WORK_DIR/registry-pull.json"
+}
+
 schema_registry_auth
 seaweedfs_s3_config
 polaris_credentials
 flink_webhook_keystore
 clickhouse_credentials
 harbor_secrets
+harbor_robots

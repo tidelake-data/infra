@@ -1,0 +1,19 @@
+# 이미지 저장소 초기 설정(INFRA-R22). 계정의 비밀값은 scripts/secrets.sh가 만든 Secret(harbor-robot-<이름>)에서 읽는다.
+image:
+  repository: python
+  tag: 3.14.9-alpine3.24
+harbor:
+  url: https://harbor.registry.svc
+  adminSecret: harbor-secrets         # 키 HARBOR_ADMIN_PASSWORD
+  caSecret: harbor-tls                # 키 ca.crt (로컬 CA)
+  project: tidelake
+robots:
+  # 이미지를 올리는 쪽(up.sh의 빌드, self-hosted 러너). Harbor는 올릴 때 받기 권한도 요구한다.
+  - name: push
+    actions: [push, pull]
+  # 클러스터의 노드가 잡 이미지를 받는다.
+  - name: pull
+    actions: [pull]
+resources:
+  requests: {cpu: 20m, memory: 48Mi}
+  limits: {cpu: 500m, memory: 128Mi}

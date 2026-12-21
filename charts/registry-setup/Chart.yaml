@@ -1,0 +1,5 @@
+apiVersion: v2
+name: registry-setup
+description: Harbor에 비공개 프로젝트와 용도별 로봇 계정을 만드는 Job. 다시 실행해도 결과가 같다.
+type: application
+version: 0.1.0

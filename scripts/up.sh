@@ -125,6 +125,11 @@ write_connection_info() {
     echo "CLICKHOUSE_E2E_PASSWORD=$(read_secret clickhouse clickhouse-users e2e-password)"
     echo "IMAGE_REGISTRY_URL=https://localhost:8444"
     echo "IMAGE_REGISTRY_ADMIN_PASSWORD=$(read_secret registry harbor-secrets HARBOR_ADMIN_PASSWORD)"
+    # 로봇 계정의 이름에는 $가 있다. 셸이 변수로 풀지 않게 작은따옴표로 감싼다.
+    echo "IMAGE_REGISTRY_PUSH_USER='$(read_secret registry harbor-robot-push username)'"
+    echo "IMAGE_REGISTRY_PUSH_PASSWORD=$(read_secret registry harbor-robot-push secret)"
+    echo "IMAGE_REGISTRY_PULL_USER='$(read_secret registry harbor-robot-pull username)'"
+    echo "IMAGE_REGISTRY_PULL_PASSWORD=$(read_secret registry harbor-robot-pull secret)"
   } >"$CONNECTION_FILE"
 }
 

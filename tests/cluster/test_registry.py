@@ -1,4 +1,4 @@
-"""호스트에서 이미지 저장소에 접속해 암호화와 인증을 검증한다(INFRA-R21)."""
+"""호스트에서 이미지 저장소에 접속해 암호화, 인증, 계정별 권한을 검증한다(INFRA-R21, R22)."""
 
 import httpx
 import pytest
@@ -8,7 +8,11 @@ from tests.cluster.conftest import Connection
 pytestmark = pytest.mark.cluster
 
 ADMIN = "admin"
-REPOSITORY = "tidelake/streaming"
+PROJECT = "tidelake"
+REPOSITORY = f"{PROJECT}/streaming"
+# 올리기를 시작만 하고 끝내지 않는 시험용 저장소 이름. 이미지는 남지 않는다.
+PROBE_REPOSITORY = f"{PROJECT}/infra-probe"
+REJECTED = {httpx.codes.UNAUTHORIZED, httpx.codes.FORBIDDEN}
 
 
 def call(
@@ -72,3 +76,88 @@ def test_infra_r21_plaintext_request_is_rejected(connection: Connection) -> None
         return
 
     assert response.status_code == httpx.codes.BAD_REQUEST, response.text
+
+
+def registry_token(connection: Connection, account: tuple[str, str]) -> str:
+    """저장소(Docker 레지스트리 API)에 쓸 토큰을 받는다. 계정에 없는 동작은 토큰에서 빠진다."""
+    scope = f"repository:{PROBE_REPOSITORY}:pull,push"
+    path = f"/service/token?service=harbor-registry&scope={scope}"
+    response = call(connection, "GET", path, account)
+    assert response.status_code == httpx.codes.OK, response.text
+    token: str = response.json()["token"]
+    return token
+
+
+def start_upload(connection: Connection, account: tuple[str, str]) -> httpx.Response:
+    return httpx.post(
+        f"{connection.image_registry_url}/v2/{PROBE_REPOSITORY}/blobs/uploads/",
+        headers={"Authorization": f"Bearer {registry_token(connection, account)}"},
+        verify=connection.local_ca,
+        timeout=15,
+    )
+
+
+def test_infra_r22_push_account_can_upload(connection: Connection) -> None:
+    """[INFRA-R22] 올리는 계정은 프로젝트에 올리기를 시작할 수 있다."""
+    response = start_upload(connection, connection.image_registry_push)
+
+    assert response.status_code == httpx.codes.ACCEPTED, response.text
+
+
+def test_infra_r22_pull_account_cannot_upload(connection: Connection) -> None:
+    """[INFRA-R22] 받는 계정으로는 올리기가 거부된다."""
+    response = start_upload(connection, connection.image_registry_pull)
+
+    assert response.status_code in REJECTED, response.text
+
+
+def test_infra_r22_pull_account_can_read_the_project(connection: Connection) -> None:
+    """[INFRA-R22] 받는 계정은 프로젝트의 이미지를 읽는다(없는 이미지는 '없음'으로 답한다)."""
+    token = registry_token(connection, connection.image_registry_pull)
+
+    response = httpx.get(
+        f"{connection.image_registry_url}/v2/{PROBE_REPOSITORY}/manifests/missing",
+        headers={"Authorization": f"Bearer {token}"},
+        verify=connection.local_ca,
+        timeout=15,
+    )
+
+    assert response.status_code == httpx.codes.NOT_FOUND, response.text
+
+
+@pytest.mark.parametrize("account", ["push", "pull"])
+@pytest.mark.parametrize(
+    ("method", "path"),
+    [
+        ("POST", "/api/v2.0/projects"),
+        ("DELETE", f"/api/v2.0/projects/{PROJECT}"),
+        ("POST", "/api/v2.0/robots"),
+        ("GET", "/api/v2.0/users"),
+    ],
+    ids=["create-project", "delete-project", "create-robot", "list-users"],
+)
+def test_infra_r22_accounts_cannot_manage_projects_or_accounts(
+    connection: Connection, account: str, method: str, path: str
+) -> None:
+    """[INFRA-R22] 두 계정 모두 프로젝트와 계정을 만들거나 지우거나 계정 목록을 볼 수 없다."""
+    credentials = getattr(connection, f"image_registry_{account}")
+    # 형식이 맞는 요청이어야 권한 판정까지 간다(형식이 틀리면 400이 먼저 나온다).
+    access = [{"resource": "repository", "action": "pull"}]
+    body = {
+        "project_name": "infra-probe-denied",
+        "name": "infra-probe-denied",
+        "level": "project",
+        "duration": -1,
+        "permissions": [{"kind": "project", "namespace": PROJECT, "access": access}],
+    }
+
+    response = httpx.request(
+        method,
+        f"{connection.image_registry_url}{path}",
+        auth=credentials,
+        json=body if method == "POST" else None,
+        verify=connection.local_ca,
+        timeout=15,
+    )
+
+    assert response.status_code in REJECTED, response.text
