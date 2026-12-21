@@ -535,6 +535,19 @@ def test_infra_r16_streaming_job_survives_restarts_without_losing_position() -> 
         assert deployment["spec"]["job"]["upgradeMode"] == "last-state"
 
 
+def test_infra_r23_a_job_that_failed_is_started_again() -> None:
+    """[INFRA-R23] 실패로 끝난 잡은 오퍼레이터가 다시 띄운다.
+
+    새 클러스터에서는 잡이 의존하는 구성 요소가 늦게 준비되어 첫 시도가 실패할 수 있다.
+    실패 상태에 머물면 선언을 바꾸기 전에는 다시 뜨지 않는다.
+    """
+    deployments = flink_deployments()
+    assert deployments
+    for deployment in deployments.values():
+        config = deployment["spec"]["flinkConfiguration"]
+        assert config.get("kubernetes.operator.job.restart.failed") == "true"
+
+
 def test_infra_r16_each_job_gets_the_settings_its_stage_reads() -> None:
     """[INFRA-R16] 잡마다 자기 단계가 읽는 접속 정보를 받는다(격리 토픽, ClickHouse)."""
     env = {name: job_env(deployment) for name, deployment in flink_deployments().items()}

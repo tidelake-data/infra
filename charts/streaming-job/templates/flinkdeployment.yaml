@@ -16,6 +16,9 @@ spec:
     execution.checkpointing.savepoint-dir: {{ $state }}/savepoints
     high-availability.type: kubernetes
     high-availability.storageDir: {{ $state }}/ha
+    # 실패로 끝난 잡을 오퍼레이터가 다시 띄운다. 새 클러스터에서는 카탈로그나 앞 단계가 늦게 준비되어
+    # 첫 시도가 실패할 수 있고, 실패 상태에 머물면 선언을 바꾸기 전에는 다시 뜨지 않는다(INFRA-R23).
+    kubernetes.operator.job.restart.failed: "true"
     s3.endpoint: {{ required "s3.endpoint를 지정한다" .Values.s3.endpoint }}
     s3.path-style-access: "true"
     # 신뢰할 CA를 더한 저장소를 쓴다. 전체 JVM 옵션(env.java.opts.all)은 Flink의 기본값이 있어 건드리지 않는다.
