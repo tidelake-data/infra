@@ -141,7 +141,15 @@ def test_infra_r22_accounts_cannot_manage_projects_or_accounts(
 ) -> None:
     """[INFRA-R22] 두 계정 모두 프로젝트와 계정을 만들거나 지우거나 계정 목록을 볼 수 없다."""
     credentials = getattr(connection, f"image_registry_{account}")
-    body = {"project_name": "infra-probe-denied", "name": "infra-probe-denied", "level": "system"}
+    # 형식이 맞는 요청이어야 권한 판정까지 간다(형식이 틀리면 400이 먼저 나온다).
+    access = [{"resource": "repository", "action": "pull"}]
+    body = {
+        "project_name": "infra-probe-denied",
+        "name": "infra-probe-denied",
+        "level": "project",
+        "duration": -1,
+        "permissions": [{"kind": "project", "namespace": PROJECT, "access": access}],
+    }
 
     response = httpx.request(
         method,
