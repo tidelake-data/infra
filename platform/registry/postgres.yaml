@@ -1,0 +1,23 @@
+# 이미지 저장소(Harbor)의 DB. 프로젝트, 계정, 이미지 목록이 여기에 남는다.
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: registry-db
+  namespace: registry
+spec:
+  instances: 1
+  imageName: ghcr.io/cloudnative-pg/postgresql:18.7-standard-trixie
+  storage:
+    size: 2Gi
+  resources:
+    requests: {cpu: 100m, memory: 256Mi}
+    limits: {cpu: "1", memory: 512Mi}
+  bootstrap:
+    initdb:
+      database: registry
+      owner: harbor
+  postgresql:
+    # TLS 접속만 받는다(INFRA-R21). 기본 규칙은 평문도 받으므로 그 앞에서 막는다.
+    pg_hba:
+      - hostssl all all all scram-sha-256
+      - hostnossl all all all reject

@@ -29,6 +29,8 @@ class Connection:
     clickhouse_url: str
     clickhouse_streaming_password: str
     clickhouse_e2e_password: str
+    image_registry_url: str
+    image_registry_admin_password: str
 
 
 @pytest.fixture(scope="session")
@@ -52,6 +54,8 @@ def connection() -> Connection:
         clickhouse_url=env["CLICKHOUSE_URL"],
         clickhouse_streaming_password=env["CLICKHOUSE_STREAMING_PASSWORD"],
         clickhouse_e2e_password=env["CLICKHOUSE_E2E_PASSWORD"],
+        image_registry_url=env["IMAGE_REGISTRY_URL"],
+        image_registry_admin_password=env["IMAGE_REGISTRY_ADMIN_PASSWORD"],
     )
 
 

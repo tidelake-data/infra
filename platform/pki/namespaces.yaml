@@ -26,3 +26,9 @@ apiVersion: v1
 kind: Namespace
 metadata:
   name: clickhouse
+---
+# 이미지 저장소(Harbor)와 그 DB
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: registry

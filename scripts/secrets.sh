@@ -168,8 +168,38 @@ clickhouse_credentials() {
     "--from-file=password=$WORK_DIR/clickhouse-operator"
 }
 
+# 이미지 저장소(Harbor). 차트의 기본값에 적힌 비밀값을 모두 여기서 만든 값으로 바꾼다.
+# 키 이름은 차트가 정한 것이다(environments/local/harbor.values.yaml).
+harbor_secrets() {
+  if exists registry harbor-secrets; then
+    log "registry/harbor-secrets: 이미 있다"
+    return
+  fi
+  if ! command -v htpasswd >/dev/null; then
+    log "htpasswd가 없다. 저장소 내부 계정의 bcrypt 해시를 만드는 데 쓴다(apache2-utils)."
+    return 1
+  fi
+  # Harbor의 비밀번호 규칙(대문자, 소문자, 숫자)을 채우는 머리말을 붙인다.
+  printf 'Aa1%s' "$(random 24)" >"$WORK_DIR/harbor-admin"
+  # 저장소(registry)가 core의 요청을 인증하는 내부 계정. 서버에는 해시만 넘긴다.
+  printf '%s' "$(random 24)" >"$WORK_DIR/harbor-registry"
+  htpasswd -niB harbor_registry_user <"$WORK_DIR/harbor-registry" | tr -d '\n' >"$WORK_DIR/harbor-registry.htpasswd"
+  # 암호화 키와 구성 요소 사이의 비밀값은 16자, CSRF 키는 32자여야 한다.
+  report "registry/harbor-secrets" \
+    kubectl create secret generic harbor-secrets --namespace registry \
+    "--from-file=HARBOR_ADMIN_PASSWORD=$WORK_DIR/harbor-admin" \
+    "--from-literal=secretKey=$(random 8)" \
+    "--from-literal=secret=$(random 8)" \
+    "--from-literal=CSRF_KEY=$(random 16)" \
+    "--from-literal=JOBSERVICE_SECRET=$(random 8)" \
+    "--from-literal=REGISTRY_HTTP_SECRET=$(random 8)" \
+    "--from-file=REGISTRY_PASSWD=$WORK_DIR/harbor-registry" \
+    "--from-file=REGISTRY_HTPASSWD=$WORK_DIR/harbor-registry.htpasswd"
+}
+
 schema_registry_auth
 seaweedfs_s3_config
 polaris_credentials
 flink_webhook_keystore
 clickhouse_credentials
+harbor_secrets

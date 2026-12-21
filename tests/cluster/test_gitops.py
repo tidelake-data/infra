@@ -37,6 +37,8 @@ def test_infra_r10_every_application_is_synced_and_healthy() -> None:
         "seaweedfs",
         "polaris",
         "catalog-setup",
+        "registry",
+        "harbor",
     }
     assert set(states) == expected
     assert all(state == ["Synced", "Healthy"] for state in states.values()), states

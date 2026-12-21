@@ -1,4 +1,4 @@
-"""선언만 보고 판정할 수 있는 요구사항(INFRA-R4, R8, R9, R10, R14, R19, R20)을 검증한다."""
+"""선언만 보고 판정할 수 있는 요구사항(INFRA-R4, R8, R9, R10, R14, R19, R20, R21)을 검증한다."""
 
 import os
 import re
@@ -14,7 +14,8 @@ import yaml
 from tests.static import manifests
 from tests.static.manifests import ROOT
 
-MEMORY_BUDGET_BYTES = 20 * 2**30
+# 임시 한도다. 전부 띄워 잰 뒤 상한의 합으로 낮춘다(메인 레포 변경 007).
+MEMORY_BUDGET_BYTES = 24 * 2**30
 # 스크립트가 직접 적용해도 되는 것(INFRA-R10). 그 밖의 구성 요소는 Argo CD가 반영한다.
 ALLOWED_DIRECT_APPLY = {
     "helm upgrade --install argocd",
@@ -92,7 +93,7 @@ def test_infra_r8_every_container_declares_requests_and_limits() -> None:
 
 
 def test_infra_r8_memory_limits_fit_the_local_budget() -> None:
-    """[INFRA-R8] 계속 떠 있는 컨테이너의 메모리 상한 합이 20GiB 이하다."""
+    """[INFRA-R8] 계속 떠 있는 컨테이너의 메모리 상한 합이 한도(지금은 임시 24GiB) 이하다."""
     running = [c for c in manifests.containers(manifests.rendered()) if c.long_running]
 
     total = sum((c.memory_limit_bytes or 0) * c.replicas for c in running)
@@ -325,3 +326,106 @@ def test_infra_r20_gold_database_is_declared() -> None:
     ]
 
     assert queries == ["CREATE DATABASE IF NOT EXISTS gold"]
+
+
+REGISTRY_ADDRESS = "localhost:8444"
+REGISTRY_PORT = 8444
+
+
+def application(name: str) -> dict[str, Any]:
+    found = [app for app in manifests.applications() if app["metadata"]["name"] == name]
+    assert len(found) == 1, f"Application {name}이 하나가 아니다"
+    return found[0]
+
+
+def harbor() -> list[dict[str, Any]]:
+    return manifests.render_application(application("harbor"))
+
+
+def named(docs: list[dict[str, Any]], kind: str, name: str) -> dict[str, Any]:
+    found = [doc for doc in docs if doc.get("kind") == kind and doc["metadata"]["name"] == name]
+    assert len(found) == 1, f"{kind}/{name}이 하나가 아니다"
+    return found[0]
+
+
+def test_infra_r21_harbor_images_are_one_pinned_release() -> None:
+    """[INFRA-R21] Harbor의 모든 이미지는 같은 릴리스 태그로 고정한다."""
+    tags = {str(c.image).rsplit(":", 1)[-1] for c in manifests.containers(harbor()) if c.image}
+
+    assert len(tags) == 1, tags
+    assert re.fullmatch(r"v\d+\.\d+\.\d+", next(iter(tags)))
+
+
+def test_infra_r14_harbor_renders_no_secret_values() -> None:
+    """[INFRA-R14] Harbor 차트에 박힌 기본 비밀값(관리자, 암호화 키 등)을 쓰지 않는다."""
+    filled = [
+        f"{doc['metadata']['name']}:{key}"
+        for doc in harbor()
+        if doc.get("kind") == "Secret"
+        for key, value in {**(doc.get("data") or {}), **(doc.get("stringData") or {})}.items()
+        if value
+    ]
+
+    assert filled == []
+
+
+def test_infra_r21_harbor_components_talk_over_tls() -> None:
+    """[INFRA-R21] 외부 주소와 구성 요소 사이의 주소가 모두 HTTPS이고 DB는 인증서를 검증한다."""
+    settings = named(harbor(), "ConfigMap", "harbor-core")["data"]
+    urls = {
+        key: value
+        for key, value in settings.items()
+        if key.endswith("_URL") and "REDIS" not in key and value
+    }
+
+    assert settings["EXT_ENDPOINT"] == f"https://{REGISTRY_ADDRESS}"
+    assert urls
+    assert all(value.startswith("https://") for value in urls.values()), urls
+    assert settings["POSTGRESQL_SSLMODE"] in {"verify-ca", "verify-full"}
+
+
+def test_infra_r21_harbor_serves_nothing_over_plain_http() -> None:
+    """[INFRA-R21] 접속점의 평문 포트는 HTTPS로 돌려보내기만 하고 노드 밖으로 내지 않는다."""
+    docs = harbor()
+    service = named(docs, "Service", "harbor")
+    config = named(docs, "ConfigMap", "harbor-nginx")["data"]["nginx.conf"]
+    plain = [block for block in config.split("server {")[1:] if "listen 8080;" in block]
+
+    assert service["spec"].get("type", "ClusterIP") == "ClusterIP"
+    assert plain
+    assert all("proxy_pass" not in block and "return 301 https://" in block for block in plain)
+
+
+def test_infra_r21_registry_database_accepts_tls_only() -> None:
+    """[INFRA-R21] 저장소의 DB는 TLS 접속만 받는다."""
+    cluster = named(manifests.render_application(application("registry")), "Cluster", "registry-db")
+
+    assert cluster["spec"]["postgresql"]["pg_hba"] == [
+        "hostssl all all all scram-sha-256",
+        "hostnossl all all all reject",
+    ]
+
+
+def test_infra_r21_host_and_nodes_reach_the_registry_at_one_address() -> None:
+    """[INFRA-R21] 호스트와 노드가 같은 주소로 저장소에 붙고, 노드는 로컬 CA로 인증서를 검증한다."""
+    kind = yaml.safe_load((ROOT / "kind/cluster.yaml").read_text(encoding="utf-8"))
+    mappings = [m for node in kind["nodes"] for m in node["extraPortMappings"]]
+    docs = manifests.render_application(application("registry"))
+    hosts = named(docs, "ConfigMap", "registry-node")["data"]["hosts.toml"]
+    trust = tomllib.loads(hosts)
+    pod = named(docs, "DaemonSet", "registry-node")["spec"]["template"]["spec"]
+
+    assert {
+        "containerPort": REGISTRY_PORT,
+        "hostPort": REGISTRY_PORT,
+        "listenAddress": "127.0.0.1",
+    } in mappings
+    assert trust["server"] == f"https://{REGISTRY_ADDRESS}"
+    assert list(trust["host"]) == [f"https://{REGISTRY_ADDRESS}"]
+    assert trust["host"][f"https://{REGISTRY_ADDRESS}"]["ca"]
+    assert "skip_verify" not in hosts
+    assert pod["hostNetwork"] is True
+    assert any(
+        volume.get("hostPath", {}).get("path") == "/etc/containerd/certs.d"
+        for volume in pod["volumes"]
+    )
