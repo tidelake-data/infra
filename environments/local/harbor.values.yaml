@@ -12,7 +12,7 @@ expose:
 # 토큰을 받는 주소도 이 값에서 나온다. 호스트와 노드가 같은 주소로 붙어야 한다.
 externalURL: https://localhost:8444
 persistence:
-  # 차트가 붙이는 보존 표시를 뺀다. 클러스터를 지우면 이미지도 지워지고 up.sh가 다시 채운다(INFRA-R23).
+  # 차트가 붙이는 보존 표시를 뺀다. 클러스터를 지우면 이미지도 지워지고 up.sh가 다시 채운다.
   resourcePolicy: ""
   persistentVolumeClaim:
     registry:
