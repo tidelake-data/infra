@@ -12,7 +12,7 @@
     ".claude/settings.json": "b69691d2e593e42f1eda82af23dbcc14c8d4d03da97876daacb9c685ed7ced20",
     ".editorconfig": "df242877403589fbddf5c3e09e5de0c4ec7f123ff6cf11a4bfe0cf9428b4acd7",
     ".github/pull_request_template.md": "094a2552cf823343be60d351eb5f1d9fa2a1cd5c7990bee73bbd1f645d150c69",
-    ".github/workflows/checks.yml": "963a4bc2f18adb8e3225546cdab45a89fe7793e79bcd71b30b14a39dad1420a7",
+    ".github/workflows/checks.yml": "2c2b952d0b189fdd6d4877d5e31332ab4c27431405d46d008207e89bdcc035d0",
     ".github/workflows/cluster.yml": "9a0142b850a0daee7472468e799c6e7232d05236a02d1dcbe5dba884d309dd15",
     ".gitleaks.toml": "8037c73c81e630177b413c37f3f922e0b88da08cf70b7f312fe5a8bd9e1b94b3",
     "CONSTRAINTS.md": "1e293105ac32e19ec3fa0756c731d5dad88a4a8d77f96062419ae8890fe83413",
