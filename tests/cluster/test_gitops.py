@@ -80,8 +80,10 @@ def test_argocd_screen_accepts_tls_and_the_admin_password(connection: Connection
     assert response.json()["token"]
 
 
-def test_argocd_screen_rejects_anonymous_and_plaintext_requests(connection: Connection) -> None:
-    """Argo CD는 로그인하지 않은 요청과 평문(HTTP) 요청을 받지 않는다."""
+def test_argocd_screen_serves_nothing_to_anonymous_or_plaintext_requests(
+    connection: Connection,
+) -> None:
+    """Argo CD는 로그인하지 않은 요청을 거부하고, 평문(HTTP) 요청은 HTTPS로 돌려보내기만 한다."""
     anonymous = httpx.get(
         f"{connection.argocd_url}/api/v1/applications", verify=connection.local_ca, timeout=15
     )
@@ -92,4 +94,6 @@ def test_argocd_screen_rejects_anonymous_and_plaintext_requests(connection: Conn
         response = httpx.get(f"{plain}/api/v1/applications", timeout=15)
     except httpx.TransportError:
         return
-    assert response.status_code == httpx.codes.BAD_REQUEST, response.text
+    # 같은 포트가 평문도 받지만 내용은 주지 않고 HTTPS 주소로 돌려보낸다.
+    assert response.status_code == httpx.codes.TEMPORARY_REDIRECT, response.text
+    assert response.headers["location"].startswith("https://")
