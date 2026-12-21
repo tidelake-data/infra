@@ -46,14 +46,14 @@ core:
     - {name: PGSSLROOTCERT, value: /harbor_cust_cert/custom-ca.crt}
   resources:
     requests: {cpu: 50m, memory: 128Mi}
-    limits: {cpu: "1", memory: 512Mi}
+    limits: {cpu: "1", memory: 256Mi}
 jobservice:
   existingSecret: harbor-secrets
   extraEnvVars:
     - {name: PGSSLROOTCERT, value: /harbor_cust_cert/custom-ca.crt}
   resources:
     requests: {cpu: 20m, memory: 64Mi}
-    limits: {cpu: 500m, memory: 256Mi}
+    limits: {cpu: 500m, memory: 128Mi}
 registry:
   existingSecret: harbor-secrets
   credentials:
@@ -82,4 +82,4 @@ redis:
   internal:
     resources:
       requests: {cpu: 20m, memory: 32Mi}
-      limits: {cpu: 500m, memory: 256Mi}
+      limits: {cpu: 500m, memory: 64Mi}

@@ -13,7 +13,8 @@ applicationSet:
 controller:
   resources:
     requests: {cpu: 100m, memory: 256Mi}
-    limits: {cpu: "1", memory: 512Mi}
+    # 잡 셋까지 Application 17개를 맡자 512Mi를 다 쓰고 재시작했다.
+    limits: {cpu: "1", memory: 768Mi}
 server:
   # 화면과 API를 호스트의 8445에 낸다(kind/cluster.yaml). 인증서는 로컬 CA가 발급한
   # argocd-server-tls를 서버가 읽는다(platform/pki). 평문 포트는 호스트에 잇지 않는다.
@@ -21,8 +22,8 @@ server:
     type: NodePort
     nodePortHttps: 32445
   resources:
-    requests: {cpu: 50m, memory: 96Mi}
-    limits: {cpu: 500m, memory: 256Mi}
+    requests: {cpu: 50m, memory: 64Mi}
+    limits: {cpu: 500m, memory: 128Mi}
 repoServer:
   resources:
     requests: {cpu: 50m, memory: 128Mi}

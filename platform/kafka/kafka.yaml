@@ -19,7 +19,8 @@ spec:
         deleteClaim: true
   resources:
     requests: {cpu: 250m, memory: 1Gi}
-    limits: {cpu: "2", memory: 2Gi}
+    # 힙 1g에 최대 사용량이 554Mi였다.
+    limits: {cpu: "2", memory: 1536Mi}
   jvmOptions:
     "-Xms": 1g
     "-Xmx": 1g

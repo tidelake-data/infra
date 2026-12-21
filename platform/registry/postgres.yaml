@@ -10,8 +10,8 @@ spec:
   storage:
     size: 2Gi
   resources:
-    requests: {cpu: 100m, memory: 256Mi}
-    limits: {cpu: "1", memory: 512Mi}
+    requests: {cpu: 100m, memory: 128Mi}
+    limits: {cpu: "1", memory: 256Mi}
   bootstrap:
     initdb:
       database: registry
