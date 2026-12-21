@@ -52,7 +52,9 @@ def plan(catalog: Catalog, principals: list[Principal]) -> list[Step]:
     storage = {
         "storageType": "S3",
         "allowedLocations": [catalog.base_location],
-        "endpoint": catalog.s3_endpoint,
+        # Polaris만 쓰는 주소다. `endpoint`로 주면 클라이언트에게 내려가 그쪽 설정을 덮어쓰고,
+        # 클러스터 안의 주소는 호스트에서 풀리지 않는다. 엔진은 자기 주소를 직접 쓴다.
+        "endpointInternal": catalog.s3_endpoint,
         "pathStyleAccess": True,
         # 오브젝트 스토리지에 STS가 없다. 엔진은 자기 S3 키를 직접 쓴다.
         "stsUnavailable": True,

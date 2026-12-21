@@ -62,6 +62,21 @@ def test_infra_r15_setup_creates_catalog_then_each_principal_with_given_credenti
     assert steps[-1].body == {"grant": {"type": "catalog", "privilege": "CATALOG_MANAGE_CONTENT"}}
 
 
+def test_infra_r15_catalog_keeps_its_storage_address_to_itself() -> None:
+    """[INFRA-R15] 카탈로그는 저장소 주소를 자기만 쓰고 클라이언트에게 알려 주지 않는다.
+
+    알려 주면 그 값이 클라이언트의 설정을 덮어쓴다. 클러스터 안의 주소는 호스트에서 풀리지 않아
+    호스트의 엔진(e2e의 Spark)이 테이블을 읽지 못한다.
+    """
+    setup = load_script()
+    catalog = setup.Catalog("lake", "s3://lake/warehouse", "https://s3.example:8333", "us-east-1")
+
+    storage = setup.plan(catalog, [])[0].body["catalog"]["storageConfigInfo"]
+
+    assert storage["endpointInternal"] == "https://s3.example:8333"
+    assert "endpoint" not in storage
+
+
 def test_infra_r15_creation_steps_tolerate_existing_objects_but_grants_do_not() -> None:
     """[INFRA-R15] 다시 실행해도 되게, 만드는 요청만 "이미 있음"을 성공으로 친다."""
     setup = load_script()
