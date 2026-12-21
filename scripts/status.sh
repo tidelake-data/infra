@@ -16,6 +16,9 @@ echo
 echo "== Kafka 리소스"
 kubectl --namespace kafka get kafka,kafkanodepool,kafkatopic,kafkauser 2>&1
 echo
+echo "== ClickHouse"
+kubectl --namespace clickhouse get clickhouseinstallation 2>&1
+echo
 echo "== 인증서"
 kubectl get certificates --all-namespaces 2>&1
 echo

@@ -29,6 +29,8 @@ def test_infra_r10_every_application_is_synced_and_healthy() -> None:
         "strimzi",
         "cloudnative-pg",
         "flink-operator",
+        "clickhouse-operator",
+        "clickhouse",
         "kafka",
         "catalog-db",
         "schema-registry",

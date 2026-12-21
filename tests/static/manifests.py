@@ -21,7 +21,15 @@ TEST_REVISION = "0000000000000000000000000000000000000000"
 Doc = dict[str, Any]
 
 # 계속 떠 있는 워크로드. 메모리 예산은 이것들의 상한 합으로 잰다.
-LONG_RUNNING = {"Deployment", "StatefulSet", "DaemonSet", "KafkaNodePool", "Kafka", "Cluster"}
+LONG_RUNNING = {
+    "Deployment",
+    "StatefulSet",
+    "DaemonSet",
+    "KafkaNodePool",
+    "Kafka",
+    "Cluster",
+    "ClickHouseInstallation",
+}
 POD_TEMPLATE_KINDS = {"Deployment", "StatefulSet", "DaemonSet", "Job"}
 MEMORY_UNITS = {
     "Ki": 2**10,
@@ -201,6 +209,28 @@ def _postgres_container(doc: Doc) -> Container:
     )
 
 
+def _clickhouse_containers(doc: Doc) -> list[Container]:
+    """Altinity 오퍼레이터가 만드는 ClickHouse 서버. Pod 틀마다 클러스터의 호스트 수만큼 뜬다."""
+    spec = doc["spec"]
+    hosts = sum(
+        int(cluster.get("layout", {}).get("shardsCount", 1))
+        * int(cluster.get("layout", {}).get("replicasCount", 1))
+        for cluster in spec["configuration"]["clusters"]
+    )
+    return [
+        Container(
+            owner=f"ClickHouseInstallation/{doc['metadata']['name']}",
+            name=container["name"],
+            image=container.get("image"),
+            resources=container.get("resources") or {},
+            replicas=hosts,
+            long_running=True,
+        )
+        for template in spec.get("templates", {}).get("podTemplates", [])
+        for container in template["spec"]["containers"]
+    ]
+
+
 def containers(docs: tuple[Doc, ...] | list[Doc]) -> list[Container]:
     """선언에서 컨테이너를 모두 뽑는다."""
     found: list[Container] = []
@@ -219,4 +249,6 @@ def containers(docs: tuple[Doc, ...] | list[Doc]) -> list[Container]:
             found += _strimzi_containers(doc)
         elif kind == "Cluster" and str(doc.get("apiVersion", "")).startswith("postgresql.cnpg.io/"):
             found.append(_postgres_container(doc))
+        elif kind == "ClickHouseInstallation":
+            found += _clickhouse_containers(doc)
     return found

@@ -1,0 +1,114 @@
+# gold 지표를 조회용으로 받는 ClickHouse 한 대(메인 레포 ADR-0009). 오퍼레이터가 이 선언에서 StatefulSet과 서비스를 만든다.
+# 접속점은 HTTPS(8443)뿐이다. 클러스터 안에서는 clickhouse.clickhouse.svc:8443, 호스트에서는 localhost:8443으로 붙는다.
+apiVersion: clickhouse.altinity.com/v1
+kind: ClickHouseInstallation
+metadata:
+  name: tidelake
+  namespace: clickhouse
+spec:
+  defaults:
+    templates:
+      podTemplate: server
+      dataVolumeClaimTemplate: data
+      # 지정하지 않으면 오퍼레이터가 평문 포트(8123, 9000)가 든 기본 서비스를 만든다.
+      serviceTemplate: https
+  configuration:
+    clusters:
+      - name: main
+        # TLS 포트만 연다(INFRA-R19). Pod의 포트, 호스트별 서비스, 생존·준비 검사가 이 값을 따른다.
+        secure: "yes"
+        insecure: "no"
+        layout:
+          shardsCount: 1
+          replicasCount: 1
+    users:
+      # 서비스마다 계정 하나. 비밀번호는 scripts/secrets.sh가 만든 Secret의 해시로 받는다(INFRA-R14, R20).
+      # grants를 적은 계정은 적힌 권한만 가진다. 접속을 가리는 것은 TLS와 비밀번호라서 주소는 제한하지 않는다.
+      streaming/password_sha256_hex:
+        valueFrom:
+          secretKeyRef:
+            name: clickhouse-users
+            key: streaming-password-sha256
+      streaming/networks/ip:
+        - "::/0"
+      # gold 잡이 시작할 때 계약의 스키마로 테이블을 만들고(CREATE TABLE IF NOT EXISTS) 행을 쓴다.
+      streaming/grants/query:
+        - GRANT SELECT, INSERT, CREATE TABLE ON gold.*
+      e2e/password_sha256_hex:
+        valueFrom:
+          secretKeyRef:
+            name: clickhouse-users
+            key: e2e-password-sha256
+      e2e/networks/ip:
+        - "::/0"
+      e2e/grants/query:
+        - GRANT SELECT ON gold.*
+    files:
+      # 서버의 기본 설정이 켜 두는 평문 포트를 지운다. 오퍼레이터의 insecure 값은 Pod와 서비스의 포트만 바꾼다.
+      config.d/tls-only.xml: |
+        <clickhouse>
+          <http_port remove="1"/>
+          <tcp_port remove="1"/>
+          <mysql_port remove="1"/>
+          <postgresql_port remove="1"/>
+          <interserver_http_port remove="1"/>
+          <https_port>8443</https_port>
+          <tcp_port_secure>9440</tcp_port_secure>
+          <openSSL>
+            <server>
+              <certificateFile>/etc/clickhouse-server/secrets.d/server.crt/clickhouse-tls/tls.crt</certificateFile>
+              <privateKeyFile>/etc/clickhouse-server/secrets.d/server.key/clickhouse-tls/tls.key</privateKeyFile>
+              <verificationMode>none</verificationMode>
+              <disableProtocols>sslv2,sslv3,tlsv1,tlsv1_1</disableProtocols>
+              <preferServerCiphers>true</preferServerCiphers>
+            </server>
+          </openSSL>
+        </clickhouse>
+      # 데이터베이스는 설정으로 선언할 수 없어 서버가 시작할 때마다 만든다(INFRA-R20). 테이블은 gold 잡이 만든다.
+      config.d/databases.xml: |
+        <clickhouse>
+          <startup_scripts>
+            <scripts>
+              <query>CREATE DATABASE IF NOT EXISTS gold</query>
+            </scripts>
+          </startup_scripts>
+        </clickhouse>
+      # 로컬 CA가 발급한 서버 인증서(platform/pki/certificates.yaml)
+      server.crt:
+        valueFrom:
+          secretKeyRef:
+            name: clickhouse-tls
+            key: tls.crt
+      server.key:
+        valueFrom:
+          secretKeyRef:
+            name: clickhouse-tls
+            key: tls.key
+  templates:
+    podTemplates:
+      - name: server
+        spec:
+          containers:
+            - name: clickhouse
+              image: clickhouse/clickhouse-server:26.8.67.13
+              resources:
+                requests: {cpu: 250m, memory: 1Gi}
+                limits: {cpu: "2", memory: 2Gi}
+    volumeClaimTemplates:
+      - name: data
+        spec:
+          accessModes: [ReadWriteOnce]
+          resources:
+            requests:
+              storage: 5Gi
+    serviceTemplates:
+      - name: https
+        # 서비스 이름. 인증서의 이름(clickhouse.clickhouse.svc)과 같아야 한다.
+        generateName: clickhouse
+        spec:
+          type: NodePort
+          ports:
+            - name: https
+              port: 8443
+              # kind/cluster.yaml이 호스트의 8443에 연결한다.
+              nodePort: 32443

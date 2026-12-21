@@ -1,0 +1,37 @@
+# Altinity ClickHouse 오퍼레이터 0.28.0. 설치된 네임스페이스(clickhouse)의 ClickHouseInstallation만 관리한다.
+fullnameOverride: clickhouse-operator
+watchNamespaces:
+  - clickhouse
+operator:
+  resources:
+    requests: {cpu: 50m, memory: 128Mi}
+    limits: {cpu: 500m, memory: 256Mi}
+metrics:
+  resources:
+    requests: {cpu: 20m, memory: 64Mi}
+    limits: {cpu: 200m, memory: 128Mi}
+# CRD를 넣는 설치 전 Job
+crdHook:
+  resources:
+    requests: {cpu: 50m, memory: 64Mi}
+    limits: {cpu: 500m, memory: 128Mi}
+secret:
+  # 차트 기본값은 오퍼레이터 계정의 비밀번호를 차트에 박아 둔다. scripts/secrets.sh가 만든 Secret(clickhouse-operator)을 쓴다(INFRA-R14).
+  create: false
+configs:
+  files:
+    config.yaml:
+      clickhouse:
+        access:
+          # ClickHouse가 평문 포트를 열지 않으므로 오퍼레이터도 HTTPS로 붙는다(INFRA-R19).
+          scheme: https
+          port: 8443
+      security:
+        clickhouse:
+          tls:
+            # 기본값은 서버 인증서를 검증하지 않는다. 로컬 CA로 검증하게 한다.
+            verify: Strict
+            rootCASecretRef:
+              # cert-manager가 서버 인증서와 함께 넣어 주는 CA 인증서
+              name: clickhouse-tls
+              key: ca.crt

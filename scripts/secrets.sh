@@ -137,7 +137,39 @@ flink_webhook_keystore() {
     "--from-file=password=$WORK_DIR/webhook-keystore"
 }
 
+# ClickHouse의 서비스 계정. 서버에는 비밀번호의 해시만 넘긴다(platform/clickhouse/installation.yaml).
+CLICKHOUSE_USERS=(streaming e2e)
+
+clickhouse_credentials() {
+  # 오퍼레이터 계정을 마지막에 만든다. 이것이 있으면 아래가 모두 끝난 것이다.
+  if exists clickhouse clickhouse-operator; then
+    log "clickhouse/clickhouse-operator: 이미 있다"
+    return
+  fi
+  local name args=()
+  for name in "${CLICKHOUSE_USERS[@]}"; do
+    printf '%s' "$(random 24)" >"$WORK_DIR/clickhouse-$name"
+    openssl dgst -sha256 -r "$WORK_DIR/clickhouse-$name" | cut -d' ' -f1 | tr -d '\n' >"$WORK_DIR/clickhouse-$name.sha256"
+    args+=("--from-file=$name-password=$WORK_DIR/clickhouse-$name"
+      "--from-file=$name-password-sha256=$WORK_DIR/clickhouse-$name.sha256")
+  done
+  report "clickhouse/clickhouse-users" \
+    kubectl create secret generic clickhouse-users --namespace clickhouse "${args[@]}"
+  # 스트리밍 잡이 자기 네임스페이스에서 읽는 사본
+  report "flink/clickhouse-streaming" \
+    kubectl create secret generic clickhouse-streaming --namespace flink \
+    --from-literal=username=streaming \
+    "--from-file=password=$WORK_DIR/clickhouse-streaming"
+  # 오퍼레이터가 ClickHouse에 붙을 때 쓰는 계정. 오퍼레이터가 서버에 넣는다.
+  printf '%s' "$(random 24)" >"$WORK_DIR/clickhouse-operator"
+  report "clickhouse/clickhouse-operator" \
+    kubectl create secret generic clickhouse-operator --namespace clickhouse \
+    --from-literal=username=clickhouse_operator \
+    "--from-file=password=$WORK_DIR/clickhouse-operator"
+}
+
 schema_registry_auth
 seaweedfs_s3_config
 polaris_credentials
 flink_webhook_keystore
+clickhouse_credentials
