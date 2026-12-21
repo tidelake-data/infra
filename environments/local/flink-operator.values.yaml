@@ -7,9 +7,10 @@ operatorPod:
     requests: {cpu: 100m, memory: 384Mi}
     limits: {cpu: "1", memory: 512Mi}
   webhook:
+    # 256Mi에서는 잡 선언을 처음 받을 때 메모리 부족으로 죽었다(2026-12-21, 재시작 5회).
     resources:
-      requests: {cpu: 50m, memory: 192Mi}
-      limits: {cpu: 500m, memory: 256Mi}
+      requests: {cpu: 50m, memory: 256Mi}
+      limits: {cpu: 500m, memory: 512Mi}
 webhook:
   create: true
   keystore:
