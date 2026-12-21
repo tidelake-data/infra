@@ -470,6 +470,19 @@ STREAMING_JOBS = {"bronze-behavior", "silver-behavior", "gold-behavior"}
 STREAMING_IMAGE = f"{REGISTRY_ADDRESS}/tidelake/streaming"
 
 
+def test_infra_r7_object_storage_has_room_for_a_full_e2e_run() -> None:
+    """[INFRA-R7] 오브젝트 스토리지의 볼륨 자리가 e2e 한 번의 쓰기를 받을 만큼 있다.
+
+    자리 20개(2GB)로는 10만 건을 보내는 동안 체크포인트와 테이블 파일로 다 차서
+    쓰기가 500으로 실패했다. 지운 객체의 자리는 정리 주기가 지나야 돌아온다.
+    """
+    values = yaml.safe_load((ROOT / "environments/local/seaweedfs.values.yaml").read_text())
+    slots = sum(directory["maxVolumes"] for directory in values["volume"]["dataDirs"])
+    capacity_mb = slots * values["master"]["volumeSizeLimitMB"]
+
+    assert capacity_mb >= 10_000
+
+
 def test_infra_r17_catalog_writes_table_metadata_with_its_own_storage_key() -> None:
     """[INFRA-R17] 카탈로그는 테이블을 만들 때 메타데이터를 자기 키로 저장소에 쓴다.
 

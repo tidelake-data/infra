@@ -19,7 +19,9 @@ volume:
   dataDirs:
     - name: data1
       type: emptyDir
-      maxVolumes: 20
+      # 볼륨 하나가 100MB라 자리 100개가 10GB다. 20개로는 e2e(10만 건) 동안 체크포인트와 테이블 파일로
+      # 다 차서 쓰기가 실패했다. 미리 잡아 두지 않으므로(volumePreallocate) 쓴 만큼만 디스크를 쓴다.
+      maxVolumes: 100
   resources:
     requests: {cpu: 50m, memory: 128Mi}
     limits: {cpu: "1", memory: 384Mi}
