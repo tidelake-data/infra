@@ -548,6 +548,23 @@ def test_infra_r23_a_job_that_failed_is_started_again() -> None:
         assert config.get("kubernetes.operator.job.restart.failed") == "true"
 
 
+def test_infra_r23_up_registers_schemas_before_it_waits_for_the_jobs() -> None:
+    """[INFRA-R23] `up.sh`는 잡을 기다리기 전에 스키마를 등록한다.
+
+    bronze 잡은 격리 토픽의 스키마가 등록되어 있어야 뜬다. 전부 준비된 뒤에 등록하면
+    새 클러스터에서는 잡이 뜨지 못해 그 시점이 오지 않는다.
+    """
+    steps = [
+        line.strip()
+        for line in (ROOT / "scripts" / "up.sh").read_text().splitlines()
+        if not line.startswith((" ", "#"))
+    ]
+    register = next(i for i, step in enumerate(steps) if "register-schemas.sh" in step)
+    wait_all = next(i for i, step in enumerate(steps) if step.endswith(" all_ready"))
+
+    assert register < wait_all
+
+
 def test_infra_r16_each_job_gets_the_settings_its_stage_reads() -> None:
     """[INFRA-R16] 잡마다 자기 단계가 읽는 접속 정보를 받는다(격리 토픽, ClickHouse)."""
     env = {name: job_env(deployment) for name, deployment in flink_deployments().items()}

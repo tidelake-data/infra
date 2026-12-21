@@ -92,6 +92,10 @@ registry_ready() {
   applications | grep -q "^registry-setup Synced Healthy .*$REVISION"
 }
 
+schema_registry_ready() {
+  applications | grep -q "^schema-registry Synced Healthy .*$REVISION"
+}
+
 namespaces_exist() {
   kubectl get namespace kafka storage catalog flink clickhouse registry >/dev/null 2>&1
 }
@@ -112,11 +116,15 @@ read_secret() {
   kubectl --namespace "$1" get secret "$2" --output "jsonpath={.data.$3}" | base64 --decode
 }
 
-write_connection_info() {
-  log "접속 정보를 $CONNECTION_FILE 과 $LOCAL_DIR/ca 에 쓴다"
+write_ca_files() {
   mkdir -p "$LOCAL_DIR/ca"
   read_secret kafka tidelake-cluster-ca-cert 'ca\.crt' >"$LOCAL_DIR/ca/kafka-ca.crt"
   read_secret cert-manager local-root-ca 'tls\.crt' >"$LOCAL_DIR/ca/local-ca.crt"
+}
+
+write_connection_info() {
+  log "접속 정보를 $CONNECTION_FILE 과 $LOCAL_DIR/ca 에 쓴다"
+  write_ca_files
   umask 077
   {
     echo "KUBECONFIG=$KUBECONFIG"
@@ -166,11 +174,14 @@ DEADLINE=$(($(date +%s) + UP_TIMEOUT))
 # 네임스페이스는 Argo CD가 만든다. 생긴 뒤에 그 안에 로컬 Secret을 넣는다.
 wait_for "네임스페이스 kafka, storage, catalog, flink, clickhouse, registry" namespaces_exist
 "$REPO_ROOT/scripts/secrets.sh"
+# 생산자는 스키마를 등록하지 않으므로 띄울 때 계약의 스키마를 넣어 둔다(INGEST-R7).
+# bronze 잡이 격리 토픽의 스키마를 읽으므로 잡을 기다리기 전에 넣는다(INFRA-R23).
+wait_for "스키마 레지스트리" schema_registry_ready
+write_ca_files
+"$REPO_ROOT/scripts/register-schemas.sh"
 # 새 클러스터의 저장소는 비어 있다. 잡이 뜨기 전에 고정한 커밋의 이미지를 채운다(INFRA-R23).
 wait_for "이미지 저장소와 그 계정" registry_ready
 "$REPO_ROOT/scripts/images.sh"
 wait_for "Application 전체가 Synced, Healthy" all_ready
 write_connection_info
-# 생산자는 스키마를 등록하지 않으므로 띄울 때 계약의 스키마를 넣어 둔다(INGEST-R7).
-"$REPO_ROOT/scripts/register-schemas.sh"
 log "준비 완료"
