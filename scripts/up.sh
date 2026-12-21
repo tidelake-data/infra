@@ -123,6 +123,8 @@ write_connection_info() {
     echo "CLICKHOUSE_URL=https://localhost:8443"
     echo "CLICKHOUSE_STREAMING_PASSWORD=$(read_secret clickhouse clickhouse-users streaming-password)"
     echo "CLICKHOUSE_E2E_PASSWORD=$(read_secret clickhouse clickhouse-users e2e-password)"
+    echo "ARGOCD_URL=https://localhost:8445"
+    echo "ARGOCD_ADMIN_PASSWORD=$(read_secret argocd argocd-initial-admin-secret password)"
     echo "IMAGE_REGISTRY_URL=https://localhost:8444"
     echo "IMAGE_REGISTRY_ADMIN_PASSWORD=$(read_secret registry harbor-secrets HARBOR_ADMIN_PASSWORD)"
     # 로봇 계정의 이름에는 $가 있다. 셸이 변수로 풀지 않게 작은따옴표로 감싼다.

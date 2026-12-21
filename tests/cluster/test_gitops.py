@@ -2,9 +2,10 @@
 
 import time
 
+import httpx
 import pytest
 
-from tests.cluster.conftest import run
+from tests.cluster.conftest import Connection, run
 
 pytestmark = pytest.mark.cluster
 
@@ -62,3 +63,37 @@ def test_infra_r10_manual_change_is_reverted() -> None:
             break
         time.sleep(3)
     assert current == declared
+
+
+def test_argocd_screen_accepts_tls_and_the_admin_password(connection: Connection) -> None:
+    """Argo CD의 화면은 로컬 CA로 검증한 TLS와 관리자 비밀번호로 로그인된다."""
+    credentials = {"username": "admin", "password": connection.argocd_admin_password}
+
+    response = httpx.post(
+        f"{connection.argocd_url}/api/v1/session",
+        json=credentials,
+        verify=connection.local_ca,
+        timeout=15,
+    )
+
+    assert response.status_code == httpx.codes.OK, response.text
+    assert response.json()["token"]
+
+
+def test_argocd_screen_serves_nothing_to_anonymous_or_plaintext_requests(
+    connection: Connection,
+) -> None:
+    """Argo CD는 로그인하지 않은 요청을 거부하고, 평문(HTTP) 요청은 HTTPS로 돌려보내기만 한다."""
+    anonymous = httpx.get(
+        f"{connection.argocd_url}/api/v1/applications", verify=connection.local_ca, timeout=15
+    )
+    plain = connection.argocd_url.replace("https://", "http://", 1)
+
+    assert anonymous.status_code == httpx.codes.UNAUTHORIZED, anonymous.text
+    try:
+        response = httpx.get(f"{plain}/api/v1/applications", timeout=15)
+    except httpx.TransportError:
+        return
+    # 같은 포트가 평문도 받지만 내용은 주지 않고 HTTPS 주소로 돌려보낸다.
+    assert response.status_code == httpx.codes.TEMPORARY_REDIRECT, response.text
+    assert response.headers["location"].startswith("https://")
