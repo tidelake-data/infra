@@ -16,7 +16,8 @@ CREATE_PROBE = (
     f"CREATE TABLE IF NOT EXISTS {PROBE_TABLE} (id String, created DateTime DEFAULT now())"
     " ENGINE = MergeTree ORDER BY id TTL created + INTERVAL 1 DAY"
 )
-AUTHENTICATION_FAILED = "516"
+# 비밀번호가 틀리거나 계정이 없으면 516, 비밀번호를 아예 보내지 않으면 194(REQUIRED_PASSWORD)다.
+REJECTED_LOGIN = {"516", "194"}
 ACCESS_DENIED = "497"
 
 
@@ -105,7 +106,7 @@ def test_infra_r19_request_without_password_is_rejected(connection: Connection) 
 
     for response in (anonymous, no_password, wrong_password):
         assert response.status_code != httpx.codes.OK
-        assert error_code(response) == AUTHENTICATION_FAILED, response.text
+        assert error_code(response) in REJECTED_LOGIN, response.text
 
 
 def test_infra_r20_streaming_writes_to_gold(connection: Connection, probe_row: str) -> None:
