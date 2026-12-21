@@ -60,6 +60,12 @@ extraEnv:
   # 힙을 메모리 상한의 70%로 둔다. 나머지는 메타스페이스와 스레드 몫이다.
   - {name: JAVA_MAX_MEM_RATIO, value: "70"}
   - {name: AWS_REGION, value: us-east-1}
+  # STS가 없으면 Polaris는 테이블 메타데이터를 쓸 때 AWS SDK의 기본 순서로 키를 찾는다.
+  # storage.secret이 넣는 polaris.storage.aws.* 는 그 순서에 없어, 같은 Secret을 SDK가 읽는 이름으로도 준다.
+  - name: AWS_ACCESS_KEY_ID
+    valueFrom: {secretKeyRef: {name: s3-credentials-polaris, key: access-key}}
+  - name: AWS_SECRET_ACCESS_KEY
+    valueFrom: {secretKeyRef: {name: s3-credentials-polaris, key: secret-key}}
 extraVolumes:
   - name: tls
     secret: {secretName: polaris-tls}

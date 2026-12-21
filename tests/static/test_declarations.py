@@ -470,6 +470,27 @@ STREAMING_JOBS = {"bronze-behavior", "silver-behavior", "gold-behavior"}
 STREAMING_IMAGE = f"{REGISTRY_ADDRESS}/tidelake/streaming"
 
 
+def test_infra_r17_catalog_writes_table_metadata_with_its_own_storage_key() -> None:
+    """[INFRA-R17] 카탈로그는 테이블을 만들 때 메타데이터를 자기 키로 저장소에 쓴다.
+
+    STS가 없으면 Polaris의 파일 입출력은 AWS SDK의 기본 순서로 키를 찾는다. 그 순서가 읽는
+    환경변수가 없으면 테이블 만들기가 서버 오류로 끝난다.
+    """
+    docs = manifests.render_application(application("polaris"))
+    container = named(docs, "Deployment", "polaris")["spec"]["template"]["spec"]["containers"][0]
+    env = {item["name"]: item for item in container["env"]}
+
+    for name, key in {
+        "AWS_ACCESS_KEY_ID": "access-key",
+        "AWS_SECRET_ACCESS_KEY": "secret-key",
+    }.items():
+        assert name in env, f"{name}이 없다"
+        assert env[name]["valueFrom"]["secretKeyRef"] == {
+            "name": "s3-credentials-polaris",
+            "key": key,
+        }
+
+
 def flink_deployments() -> dict[str, dict[str, Any]]:
     return {
         doc["metadata"]["name"]: doc
