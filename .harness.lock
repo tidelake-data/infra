@@ -13,7 +13,7 @@
     ".editorconfig": "df242877403589fbddf5c3e09e5de0c4ec7f123ff6cf11a4bfe0cf9428b4acd7",
     ".github/pull_request_template.md": "094a2552cf823343be60d351eb5f1d9fa2a1cd5c7990bee73bbd1f645d150c69",
     ".github/workflows/checks.yml": "2c2b952d0b189fdd6d4877d5e31332ab4c27431405d46d008207e89bdcc035d0",
-    ".github/workflows/cluster.yml": "95307822aba7ce5d743acc1b296447047fcec52ef0c86879c229e82ae6b38ffd",
+    ".github/workflows/cluster.yml": "1a9fb8cce8b2a39cac05f8904af3a52a94067ffcc364b97eeef8c6fd690b488d",
     ".gitleaks.toml": "8037c73c81e630177b413c37f3f922e0b88da08cf70b7f312fe5a8bd9e1b94b3",
     "CONSTRAINTS.md": "1e293105ac32e19ec3fa0756c731d5dad88a4a8d77f96062419ae8890fe83413",
     "lefthook.yml": "ddc9dbb85eac348605b676b6723020a79e80e1c1a6cdf4784e9b841190eac4e6",

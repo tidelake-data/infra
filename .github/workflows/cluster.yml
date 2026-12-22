@@ -56,10 +56,18 @@ jobs:
         with:
           install_only: true
           version: v0.33.0
-      - name: Docker의 저장소별 CA 폴더를 러너 사용자가 쓸 수 있게 만들기
+      - name: 러너의 Docker가 저장소별 CA 폴더를 쓰게 준비하기
         run: |
           sudo mkdir -p "$DOCKER_CERTS_DIR"
           sudo chown "$USER" "$DOCKER_CERTS_DIR"
+          # containerd 이미지 저장 방식의 Docker는 저장소의 토큰 요청에 이 폴더의 CA를 쓰지 않아
+          # push가 x509 오류로 실패한다. 클러스터를 만들기 전에 예전 저장 방식으로 바꿔 둔다.
+          config=/etc/docker/daemon.json
+          [ -f "$config" ] || echo '{}' | sudo tee "$config" >/dev/null
+          jq '.features["containerd-snapshotter"] = false' "$config" | sudo tee "$config.next" >/dev/null
+          sudo mv "$config.next" "$config"
+          sudo systemctl restart docker
+          docker info --format 'storage driver: {{.Driver}}'
       - run: uv sync --locked
       - name: 띄우기 검증(준비 실패 시 실패 종료, 띄우기, 다시 실행)
         run: uv run pytest -m lifecycle
