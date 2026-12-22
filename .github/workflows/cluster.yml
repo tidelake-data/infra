@@ -19,6 +19,7 @@ jobs:
     timeout-minutes: 45
     env:
       CONTRACTS_DIR: ${{ github.workspace }}/_contracts
+      STREAMING_DIR: ${{ github.workspace }}/_streaming
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -30,6 +31,21 @@ jobs:
           path: _contracts
           fetch-depth: 0
           persist-credentials: false
+      # 새 클러스터의 저장소는 비어 있다. images.sh가 고정한 커밋을 여기서 꺼내 빌드한다(INFRA-R23).
+      - name: 스트리밍 레포 내려받기
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: tidelake-data/streaming
+          path: _streaming
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          # 17은 잡이 도는 버전, 21은 Gradle과 컴파일러용. 마지막에 적은 것이 기본이다.
+          java-version: |
+            17
+            21
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
         with:
