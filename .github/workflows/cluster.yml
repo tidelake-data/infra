@@ -20,6 +20,8 @@ jobs:
     env:
       CONTRACTS_DIR: ${{ github.workspace }}/_contracts
       STREAMING_DIR: ${{ github.workspace }}/_streaming
+      # Linux의 Docker는 로컬 CA를 모르면 클러스터의 저장소에 올리지 못한다. images.sh가 CA를 여기에 둔다.
+      DOCKER_CERTS_DIR: /etc/docker/certs.d
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -54,6 +56,10 @@ jobs:
         with:
           install_only: true
           version: v0.33.0
+      - name: Docker의 저장소별 CA 폴더를 러너 사용자가 쓸 수 있게 만들기
+        run: |
+          sudo mkdir -p "$DOCKER_CERTS_DIR"
+          sudo chown "$USER" "$DOCKER_CERTS_DIR"
       - run: uv sync --locked
       - name: 띄우기 검증(준비 실패 시 실패 종료, 띄우기, 다시 실행)
         run: uv run pytest -m lifecycle

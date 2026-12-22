@@ -62,7 +62,9 @@ def git(repo: Path, *args: str) -> str:
     return done.stdout.strip()
 
 
-def fill(tmp_path: Path, manifest_status: str, docker_fails: str = "") -> Outcome:
+def fill(
+    tmp_path: Path, manifest_status: str, docker_fails: str = "", certs_dir: Path | None = None
+) -> Outcome:
     """가짜 환경에서 스크립트를 한 번 돌린다."""
     streaming = tmp_path / "streaming"
     streaming.mkdir()
@@ -95,6 +97,7 @@ def fill(tmp_path: Path, manifest_status: str, docker_fails: str = "") -> Outcom
             "FAKE_MANIFEST_STATUS": manifest_status,
             "FAKE_DOCKER_FAILS": docker_fails,
             "FAKE_DOCKER_LOG": str(log),
+            "DOCKER_CERTS_DIR": str(certs_dir) if certs_dir else "",
         },
     )
     calls = log.read_text(encoding="utf-8").splitlines()
@@ -148,3 +151,23 @@ def test_infra_r23_unexpected_registry_answer_is_a_failure_not_a_rebuild(tmp_pat
 
     assert outcome.returncode != 0
     assert not [call for call in outcome.calls if call.startswith(("build", "push"))]
+
+
+def test_infra_r23_registry_ca_is_given_to_docker_before_the_push(tmp_path: Path) -> None:
+    """[INFRA-R23] Docker의 인증서 폴더를 알려 주면 올리기 전에 저장소의 CA를 그 안에 둔다."""
+    certs = tmp_path / "certs.d"
+    certs.mkdir()
+
+    outcome = fill(tmp_path, manifest_status="404", certs_dir=certs)
+
+    assert outcome.returncode == 0, outcome.stderr
+    # 가짜 kubectl이 돌려주는 값(base64 "ZmFrZQ==")을 푼 내용이다.
+    assert (certs / "localhost:8444" / "ca.crt").read_text(encoding="utf-8") == "fake"
+
+
+def test_infra_r23_docker_certs_are_left_alone_when_no_folder_is_given(tmp_path: Path) -> None:
+    """[INFRA-R23] 인증서 폴더를 알려 주지 않으면 Docker의 설정을 건드리지 않는다."""
+    outcome = fill(tmp_path, manifest_status="404")
+
+    assert outcome.returncode == 0, outcome.stderr
+    assert not list(tmp_path.rglob("ca.crt"))

@@ -9,6 +9,9 @@
 #   STREAMING_DIR  streaming 레포의 위치. 기본은 이 레포의 옆 폴더
 #   CONTRACTS_DIR  streaming의 빌드가 읽는 contracts 레포의 위치. 기본은 이 레포의 옆 폴더
 #   IMAGES_FILE    고정한 커밋이 적힌 파일. 기본은 environments/local/images.yaml
+#   DOCKER_CERTS_DIR  Docker가 저장소별 CA를 읽는 폴더(Linux는 /etc/docker/certs.d). 주면 올리기 전에
+#                     저장소의 CA를 그 안에 둔다. Linux의 Docker는 로컬 CA를 모르면 올리지 못한다.
+#                     기본은 비어 있고 Docker의 설정을 건드리지 않는다
 set -euo pipefail
 
 # shellcheck source=scripts/cluster.sh
@@ -19,6 +22,7 @@ REPOSITORY="tidelake/streaming"
 STREAMING_DIR="${STREAMING_DIR:-$REPO_ROOT/../streaming}"
 export CONTRACTS_DIR="${CONTRACTS_DIR:-$REPO_ROOT/../contracts}"
 IMAGES_FILE="${IMAGES_FILE:-$REPO_ROOT/environments/local/images.yaml}"
+DOCKER_CERTS_DIR="${DOCKER_CERTS_DIR:-}"
 MANIFEST_TYPES="application/vnd.oci.image.index.v1+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json, application/vnd.docker.distribution.manifest.list.v2+json"
 
 WORK_DIR="$(mktemp -d)"
@@ -58,6 +62,11 @@ build_and_push() {
   mkdir -p "$source" || return 1
   # 작업 중인 폴더를 건드리지 않게 그 커밋의 내용만 임시 폴더로 꺼낸다.
   git -C "$STREAMING_DIR" archive "$commit" | tar -x -C "$source" || return 1
+  if [[ -n "$DOCKER_CERTS_DIR" ]]; then
+    mkdir -p "$DOCKER_CERTS_DIR/$REGISTRY" || return 1
+    # 인증서는 비밀값이 아니다. Docker 데몬(다른 사용자)이 읽을 수 있어야 한다.
+    install -m 0644 "$WORK_DIR/ca.crt" "$DOCKER_CERTS_DIR/$REGISTRY/ca.crt" || return 1
+  fi
   docker login "$REGISTRY" --username "$(cat "$WORK_DIR/username")" --password-stdin \
     <"$WORK_DIR/secret" >/dev/null || return 1
   log "jar를 빌드한다($commit)"
