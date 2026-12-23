@@ -53,6 +53,8 @@ def read_keys(connection: Connection, wanted: str | None = None) -> list[tuple[s
             **streaming(connection),
             "group.id": f"streaming-test-{uuid.uuid4().hex[:8]}",
             "enable.auto.commit": False,
+            # localhost가 IPv6로 먼저 풀리면 첫 연결이 거부되고, 끝 위치 조회가 그 실패로 끝난다.
+            "broker.address.family": "v4",
         }
     )
     found: list[tuple[str, int, int]] = []

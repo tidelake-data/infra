@@ -10,7 +10,8 @@ import pytest
 from tests.static.manifests import ROOT
 
 
-@dataclass(frozen=True, slots=True)
+# 실패 출력에 fixture 값이 찍힌다. 비밀번호가 로그에 남지 않게 값을 보여 주지 않는다.
+@dataclass(frozen=True, slots=True, repr=False)
 class Connection:
     kafka_bootstrap: str
     kafka_ca: str
