@@ -1,4 +1,8 @@
 # Strimzi 오퍼레이터 차트 1.4.0. 설치된 네임스페이스(kafka)만 감시한다(기본 동작).
 resources:
   requests: {cpu: 100m, memory: 384Mi}
-  limits: {cpu: 350m, memory: 384Mi}
+  limits: {cpu: 500m, memory: 384Mi}
+# CPU 상한 안에서는 기동이 느리다. 다 뜨기 전에 생존 확인이 종료시키지 않게 한다(INFRA-R26).
+livenessProbe:
+  initialDelaySeconds: 60
+  periodSeconds: 30

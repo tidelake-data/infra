@@ -46,7 +46,7 @@ core:
     - {name: PGSSLROOTCERT, value: /harbor_cust_cert/custom-ca.crt}
   resources:
     requests: {cpu: 50m, memory: 128Mi}
-    limits: {cpu: 250m, memory: 256Mi}
+    limits: {cpu: 200m, memory: 256Mi}
 jobservice:
   existingSecret: harbor-secrets
   extraEnvVars:
