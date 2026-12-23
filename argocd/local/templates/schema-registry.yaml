@@ -13,7 +13,7 @@ spec:
     namespace: kafka
   sources:
     - repoURL: {{ .Values.repoURL }}
-      targetRevision: {{ required "revision을 지정한다" .Values.revision | quote }}
+      targetRevision: {{ .Values.revision | quote }}
       path: charts/schema-registry
       helm:
         valueFiles:

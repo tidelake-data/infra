@@ -1,5 +1,5 @@
-# 루트 Application이 내려 주는 값. 모든 구성 요소가 같은 커밋의 선언을 읽는다.
+# 루트 Application이 내려 주는 값. 모든 구성 요소가 같은 브랜치(또는 커밋)의 선언을 읽는다.
 repoURL: https://github.com/tidelake-data/infra.git
-revision: ""
+revision: main
 streamingJobs:
   enabled: true

@@ -3,10 +3,12 @@
 #
 # 직접 하는 일은 클러스터 생성, Argo CD 설치, 루트 Application 적용, 로컬 Secret 생성,
 # 잡 이미지를 저장소에 올리는 것뿐이다.
-# 나머지는 Argo CD가 GitHub의 push된 커밋에서 반영한다(INFRA-R10).
+# 나머지는 Argo CD가 GitHub의 선언에서 반영한다(INFRA-R10).
+# 기본으로 main을 따라가므로, 띄운 뒤에는 main에 머지된 선언이 다시 실행하지 않아도 반영된다(INFRA-R24).
 #
 # 환경변수:
-#   REVISION    Argo CD가 읽을 커밋. 기본은 현재 체크아웃한 커밋
+#   REVISION    Argo CD가 읽을 브랜치나 커밋(40자). 기본은 main.
+#               브랜치는 계속 따라가고 커밋은 거기에 고정한다. 둘 다 push되어 있어야 한다
 #   UP_TIMEOUT  루트 Application 적용 뒤 준비를 기다리는 시간(초). 기본 1500
 #   STREAMING_JOBS  false면 스트리밍 잡 셋을 빼고 띄운다. 기본 true.
 #               잡 셋까지의 자원 요청이 들어가지 않는 곳(GitHub 러너)에서 쓴다
@@ -14,6 +16,8 @@ set -euo pipefail
 
 # shellcheck source=scripts/cluster.sh
 source "$(dirname "$0")/cluster.sh"
+# shellcheck source=scripts/revision.sh
+source "$(dirname "$0")/revision.sh"
 cd "$REPO_ROOT"
 
 STREAMING_JOBS="${STREAMING_JOBS:-true}"
@@ -21,7 +25,10 @@ if [[ "$STREAMING_JOBS" != true && "$STREAMING_JOBS" != false ]]; then
   log "STREAMING_JOBS는 true나 false여야 한다(받은 값: $STREAMING_JOBS)"
   exit 1
 fi
-REVISION="${REVISION:-$(git rev-parse HEAD)}"
+REVISION="${REVISION:-main}"
+REPO_URL="$(awk '$1 == "repoURL:" {print $2}' argocd/root/values.yaml)"
+# 따라가는 커밋에서 꺼낸 선언을 두는 곳. 이미지와 스키마는 여기 것으로 채운다.
+DECLARED_DIR="$LOCAL_DIR/declared"
 UP_TIMEOUT="${UP_TIMEOUT:-1500}"
 
 chart_field() {
@@ -29,14 +36,29 @@ chart_field() {
 }
 
 require_pushed_revision() {
-  git fetch --quiet origin
-  if [[ -z "$(git branch --remotes --contains "$REVISION" 2>/dev/null)" ]]; then
-    log "커밋 $REVISION 이 원격에 없다. Argo CD는 push된 커밋만 읽는다. 브랜치에 push한 뒤 다시 실행한다."
+  if pins_commit; then
+    git fetch --quiet origin
+    if [[ -z "$(git branch --remotes --contains "$REVISION" 2>/dev/null)" ]]; then
+      log "커밋 $REVISION 이 원격에 없다. Argo CD는 push된 커밋만 읽는다. 브랜치에 push한 뒤 다시 실행한다."
+      exit 1
+    fi
+  elif [[ -z "$(target_commit)" ]]; then
+    log "브랜치 $REVISION 이 원격($REPO_URL)에 없다. push한 뒤 다시 실행한다."
     exit 1
   fi
   if [[ -n "$(git status --porcelain -- argocd platform charts environments)" ]]; then
     log "경고: 커밋하지 않은 선언 변경이 있다. 이 변경은 클러스터에 반영되지 않는다."
   fi
+}
+
+# 이미지 커밋과 계약 버전은 클러스터가 읽는 것과 같은 커밋의 선언에서 꺼낸다.
+# 체크아웃이 main보다 뒤처져 있어도 결과가 같다(INFRA-R24).
+fetch_declared() {
+  local commit
+  commit="$(target_commit)"
+  mkdir -p "$DECLARED_DIR"
+  declared_file "$commit" environments/local/images.yaml >"$DECLARED_DIR/images.yaml"
+  declared_file "$commit" contracts.lock >"$DECLARED_DIR/contracts.lock"
 }
 
 ensure_cluster() {
@@ -65,7 +87,7 @@ end_stale_sync() {
   local running
   running="$(kubectl --namespace argocd get application root --ignore-not-found --output \
     'jsonpath={.status.operationState.phase} {.status.operationState.operation.sync.revision}')"
-  if [[ "$running" == Running\ * && "$running" != "Running $REVISION" ]]; then
+  if [[ "$running" == Running\ * && "$running" != "Running $(target_commit)" ]]; then
     log "이전 커밋의 반영이 걸려 있어 끝낸다(${running#Running })"
     kubectl --namespace argocd patch application root --type merge \
       --patch '{"status": {"operationState": {"phase": "Terminating"}}}' >/dev/null
@@ -73,7 +95,7 @@ end_stale_sync() {
 }
 
 apply_root() {
-  log "루트 Application을 적용한다(커밋 $REVISION)"
+  log "루트 Application을 적용한다($REVISION)"
   end_stale_sync
   helm upgrade --install root argocd/root --namespace argocd \
     --set "revision=$REVISION" --set "streamingJobs.enabled=$STREAMING_JOBS" >/dev/null
@@ -85,23 +107,35 @@ applications() {
     2>/dev/null || true
 }
 
-all_ready() {
-  local listed
+# Application($1, 빈 값이면 전체)이 따라가는 대상의 최신 커밋으로 준비됐는지 본다.
+# 브랜치는 기다리는 동안에도 움직일 수 있어 볼 때마다 원격의 커밋을 다시 구한다(INFRA-R2).
+ready_at_target() {
+  local commit listed
+  commit="$(target_commit)"
+  [[ -n "$commit" ]] || return 1
   listed="$(applications)"
+  if [[ -n "$1" ]]; then
+    grep -q "^$1 Synced Healthy .*$commit" <<<"$listed"
+    return
+  fi
   # 루트가 준비됐다는 것은 자식 Application이 모두 만들어지고 준비됐다는 뜻이다.
-  # 이번 커밋을 반영한 상태만 친다. 떠 있는 클러스터에서 다시 실행하면 이전 커밋의
+  # 대상 커밋을 반영한 상태만 친다. 떠 있는 클러스터에서 다시 실행하면 이전 커밋의
   # Synced, Healthy가 남아 있어, 커밋을 보지 않으면 반영되기 전에 끝난다(INFRA-R3).
-  grep -q "^root Synced Healthy .*$REVISION" <<<"$listed" &&
-    ! grep -qv " Synced Healthy .*$REVISION" <<<"$listed"
+  grep -q "^root Synced Healthy .*$commit" <<<"$listed" &&
+    ! grep -qv " Synced Healthy .*$commit" <<<"$listed"
+}
+
+all_ready() {
+  ready_at_target ""
 }
 
 registry_ready() {
   # 저장소에 프로젝트와 계정까지 만들어져야 이미지를 올릴 수 있다.
-  applications | grep -q "^registry-setup Synced Healthy .*$REVISION"
+  ready_at_target registry-setup
 }
 
 schema_registry_ready() {
-  applications | grep -q "^schema-registry Synced Healthy .*$REVISION"
+  ready_at_target schema-registry
 }
 
 namespaces_exist() {
@@ -175,6 +209,7 @@ write_connection_info() {
 }
 
 require_pushed_revision
+fetch_declared
 ensure_cluster
 sync_user_kubeconfig
 install_argocd
@@ -187,12 +222,12 @@ wait_for "네임스페이스 kafka, storage, catalog, flink, clickhouse, registr
 # bronze 잡이 격리 토픽의 스키마를 읽으므로 잡을 기다리기 전에 넣는다(INFRA-R23).
 wait_for "스키마 레지스트리" schema_registry_ready
 write_ca_files
-"$REPO_ROOT/scripts/register-schemas.sh"
+CONTRACTS_LOCK="$DECLARED_DIR/contracts.lock" "$REPO_ROOT/scripts/register-schemas.sh"
 # 새 클러스터의 저장소는 비어 있다. 잡이 뜨기 전에 고정한 커밋의 이미지를 채운다(INFRA-R23).
 # 잡 셋을 빼고 띄울 때는 그 이미지를 받을 잡이 없으므로 채우지 않는다.
 if [[ "$STREAMING_JOBS" == true ]]; then
   wait_for "이미지 저장소와 그 계정" registry_ready
-  "$REPO_ROOT/scripts/images.sh"
+  IMAGES_FILE="$DECLARED_DIR/images.yaml" "$REPO_ROOT/scripts/images.sh"
 fi
 wait_for "Application 전체가 Synced, Healthy" all_ready
 write_connection_info

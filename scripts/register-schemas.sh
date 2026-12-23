@@ -4,6 +4,7 @@
 #
 # 환경변수:
 #   CONTRACTS_DIR  contracts 레포의 위치. 기본은 옆 폴더(../contracts)
+#   CONTRACTS_LOCK  맞출 버전이 적힌 파일. 기본은 contracts.lock. up.sh는 따라가는 커밋의 것을 넘긴다
 set -euo pipefail
 
 # shellcheck source=scripts/cluster.sh
@@ -11,7 +12,8 @@ source "$(dirname "$0")/cluster.sh"
 cd "$REPO_ROOT"
 
 CONTRACTS_DIR="${CONTRACTS_DIR:-$REPO_ROOT/../contracts}"
-commit="$(awk -F'"' '$1 ~ /^commit *= *$/ {print $2}' contracts.lock)"
+CONTRACTS_LOCK="${CONTRACTS_LOCK:-contracts.lock}"
+commit="$(awk -F'"' '$1 ~ /^commit *= *$/ {print $2}' "$CONTRACTS_LOCK")"
 
 read_value() {
   kubectl --namespace "$1" get secret "$2" --output "jsonpath={.data.$3}" | base64 --decode
