@@ -8,12 +8,19 @@
 # 환경변수:
 #   REVISION    Argo CD가 읽을 커밋. 기본은 현재 체크아웃한 커밋
 #   UP_TIMEOUT  루트 Application 적용 뒤 준비를 기다리는 시간(초). 기본 1500
+#   STREAMING_JOBS  false면 스트리밍 잡 셋을 빼고 띄운다. 기본 true.
+#               잡 셋까지의 자원 요청이 들어가지 않는 곳(GitHub 러너)에서 쓴다
 set -euo pipefail
 
 # shellcheck source=scripts/cluster.sh
 source "$(dirname "$0")/cluster.sh"
 cd "$REPO_ROOT"
 
+STREAMING_JOBS="${STREAMING_JOBS:-true}"
+if [[ "$STREAMING_JOBS" != true && "$STREAMING_JOBS" != false ]]; then
+  log "STREAMING_JOBS는 true나 false여야 한다(받은 값: $STREAMING_JOBS)"
+  exit 1
+fi
 REVISION="${REVISION:-$(git rev-parse HEAD)}"
 UP_TIMEOUT="${UP_TIMEOUT:-1500}"
 
@@ -68,7 +75,8 @@ end_stale_sync() {
 apply_root() {
   log "루트 Application을 적용한다(커밋 $REVISION)"
   end_stale_sync
-  helm upgrade --install root argocd/root --namespace argocd --set "revision=$REVISION" >/dev/null
+  helm upgrade --install root argocd/root --namespace argocd \
+    --set "revision=$REVISION" --set "streamingJobs.enabled=$STREAMING_JOBS" >/dev/null
 }
 
 applications() {
@@ -181,8 +189,11 @@ wait_for "스키마 레지스트리" schema_registry_ready
 write_ca_files
 "$REPO_ROOT/scripts/register-schemas.sh"
 # 새 클러스터의 저장소는 비어 있다. 잡이 뜨기 전에 고정한 커밋의 이미지를 채운다(INFRA-R23).
-wait_for "이미지 저장소와 그 계정" registry_ready
-"$REPO_ROOT/scripts/images.sh"
+# 잡 셋을 빼고 띄울 때는 그 이미지를 받을 잡이 없으므로 채우지 않는다.
+if [[ "$STREAMING_JOBS" == true ]]; then
+  wait_for "이미지 저장소와 그 계정" registry_ready
+  "$REPO_ROOT/scripts/images.sh"
+fi
 wait_for "Application 전체가 Synced, Healthy" all_ready
 write_connection_info
 log "준비 완료"

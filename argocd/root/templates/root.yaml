@@ -20,6 +20,8 @@ spec:
           value: {{ .Values.repoURL }}
         - name: revision
           value: {{ .Values.revision | quote }}
+        - name: streamingJobs.enabled
+          value: {{ .Values.streamingJobs.enabled | quote }}
   syncPolicy:
     automated:
       prune: true

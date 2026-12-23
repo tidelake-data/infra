@@ -7,7 +7,7 @@ import pytest
 from tests.cluster.conftest import Connection, run
 from tests.cluster.test_catalog import session
 
-pytestmark = pytest.mark.cluster
+pytestmark = [pytest.mark.cluster, pytest.mark.jobs]
 
 JOBS = ("bronze-behavior", "silver-behavior", "gold-behavior")
 REGISTRY_IMAGE = "localhost:8444/tidelake/streaming:"

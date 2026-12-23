@@ -1,6 +1,8 @@
 name: cluster
 
 # 실제 kind 클러스터를 띄워 요구사항을 검증한다. PR 검사 10분 안에 들어오지 않아 야간과 수동으로 돌린다.
+# GitHub 러너(4 vCPU, 16GB)에는 스트리밍 잡 셋까지의 요청 합(CPU 5.2개, 메모리 15.5GiB)이 들어가지 않는다.
+# 여기서는 잡 셋을 빼고 띄우고, 잡 셋의 검사(`jobs` 표식, INFRA-R16, R23)는 자원이 되는 곳에서 손으로 돌린다.
 on:
   schedule:
     - cron: "30 18 * * *" # 매일 03:30 KST
@@ -19,6 +21,7 @@ jobs:
     timeout-minutes: 45
     env:
       CONTRACTS_DIR: ${{ github.workspace }}/_contracts
+      STREAMING_JOBS: "false"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -40,14 +43,14 @@ jobs:
           version: v0.33.0
       - run: uv sync --locked
       - name: 띄우기 검증(준비 실패 시 실패 종료, 띄우기, 다시 실행)
-        run: uv run pytest -m lifecycle
+        run: uv run pytest -m "lifecycle and not jobs"
       - name: 클러스터 테스트
         run: |
           # 접속 정보는 up.sh가 쓴 파일에서 환경변수로 올린다.
           set -a
           . ./.env.local
           set +a
-          uv run pytest -m cluster
+          uv run pytest -m "cluster and not jobs"
       - name: 실패 시 상태 출력
         if: failure()
         run: ./scripts/status.sh

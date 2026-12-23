@@ -53,6 +53,7 @@ def test_infra_r1_r3_up_succeeds_and_rerun_changes_nothing() -> None:
 
 
 @pytest.mark.lifecycle
+@pytest.mark.jobs
 def test_infra_r23_fresh_cluster_ends_with_the_streaming_jobs_running() -> None:
     """[INFRA-R23] 저장소가 비어 있던 새 클러스터에서 `up.sh`가 끝나면 잡 셋이 실행 중이다."""
     states = run(
