@@ -634,3 +634,33 @@ def test_infra_r14_streaming_jobs_read_every_credential_from_secrets() -> None:
         for entry in guarded:
             assert "value" not in entry, entry["name"]
             assert "secretKeyRef" in entry["valueFrom"], entry["name"]
+
+
+# CPU 상한을 낮춘 뒤 Java 프로그램의 기동이 길어졌다(Polaris는 0.35코어에서 59초). 생존 확인이
+# 그보다 먼저 실패로 판정하면 다 뜨자마자 종료되기를 반복한다(메인 레포 변경 010의 재시작 시험).
+SLOW_START_SECONDS = 120
+
+
+def liveness_window(probe: dict[str, Any]) -> int:
+    """컨테이너가 시작한 뒤 생존 확인이 실패로 판정해 종료시키기까지의 시간(초)."""
+    period = int(probe.get("periodSeconds", 10))
+    return int(probe.get("initialDelaySeconds", 0)) + int(probe.get("failureThreshold", 3)) * period
+
+
+@pytest.mark.parametrize("name", ["polaris", "strimzi-cluster-operator"])
+def test_infra_r26_slow_starting_services_are_not_killed_before_they_are_up(name: str) -> None:
+    """[INFRA-R26] 기동이 느린 서비스의 생존 확인은 120초 안에 종료시키지 않는다."""
+    deployment = named(list(manifests.rendered()), "Deployment", name)
+    (container,) = deployment["spec"]["template"]["spec"]["containers"]
+
+    assert liveness_window(container["livenessProbe"]) >= SLOW_START_SECONDS
+
+
+@pytest.mark.parametrize("operator", ["topicOperator", "userOperator"])
+def test_infra_r26_kafka_entity_operators_are_given_time_to_start(operator: str) -> None:
+    """[INFRA-R26] Kafka의 토픽·사용자 오퍼레이터는 생존 확인을 60초 뒤에 시작한다."""
+    (kafka,) = [doc for doc in manifests.rendered() if doc.get("kind") == "Kafka"]
+
+    probe = kafka["spec"]["entityOperator"][operator]["livenessProbe"]
+
+    assert probe["initialDelaySeconds"] >= 60

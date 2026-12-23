@@ -20,7 +20,7 @@ spec:
   resources:
     requests: {cpu: 250m, memory: 1Gi}
     # 힙 1g에 최대 사용량이 554Mi였다.
-    limits: {cpu: 750m, memory: 1536Mi}
+    limits: {cpu: 700m, memory: 1536Mi}
   jvmOptions:
     "-Xms": 1g
     "-Xmx": 1g
@@ -81,14 +81,22 @@ spec:
     topicOperator:
       resources:
         requests: {cpu: 50m, memory: 256Mi}
-        limits: {cpu: 200m, memory: 256Mi}
+        limits: {cpu: 300m, memory: 256Mi}
+      # CPU 상한 안에서는 기동이 느리다. 다 뜨기 전에 종료시키지 않게 한다(INFRA-R26).
+      livenessProbe:
+        initialDelaySeconds: 60
+        timeoutSeconds: 10
       jvmOptions:
         "-Xms": 128m
         "-Xmx": 128m
     userOperator:
       resources:
         requests: {cpu: 50m, memory: 256Mi}
-        limits: {cpu: 200m, memory: 256Mi}
+        limits: {cpu: 300m, memory: 256Mi}
+      # CPU 상한 안에서는 기동이 느리다. 다 뜨기 전에 종료시키지 않게 한다(INFRA-R26).
+      livenessProbe:
+        initialDelaySeconds: 60
+        timeoutSeconds: 10
       jvmOptions:
         "-Xms": 128m
         "-Xmx": 128m

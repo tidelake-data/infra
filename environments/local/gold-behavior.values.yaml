@@ -14,4 +14,4 @@ taskManager:
   replicas: 1
   resources:
     requests: {cpu: 500m, memory: 2Gi}
-    limits: {cpu: 600m, memory: 2Gi}
+    limits: {cpu: 500m, memory: 2Gi}
