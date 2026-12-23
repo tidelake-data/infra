@@ -181,8 +181,10 @@ def test_obs_r7_alert_rules_are_declared_with_their_thresholds() -> None:
     }
     not_running = by_name["StreamingJobNotRunning"]
     assert [a["for"] for a in not_running] == ["2m"] * len(JOBS)
-    for job in JOBS:
-        assert any(f'app="{job}"' in a["expr"] for a in not_running), job
+    # 어느 잡의 경보인지 라벨로 가린다.
+    assert {a["labels"]["app"] for a in not_running} == set(JOBS)
+    for alert in not_running:
+        assert f'app="{alert["labels"]["app"]}"' in alert["expr"]
     assert ">= 3" in by_name["CheckpointsFailing"][0]["expr"]
     assert "[10m]" in by_name["ConsumerLagNotShrinking"][0]["expr"]
 

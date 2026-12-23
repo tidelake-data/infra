@@ -24,3 +24,5 @@ taskManager:
   replicas: 1
   resources: {}
 truststoreResources: {}
+# 잡이 스스로 돌아오지 못할 때만 쓴다. {from: s3://.../chk-<번호>, nonce: <올릴 번호>}
+redeploy: {}

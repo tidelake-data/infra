@@ -93,3 +93,9 @@ spec:
     # 선언이 바뀌어 다시 띄울 때도 마지막 체크포인트에서 이어 간다.
     upgradeMode: last-state
     state: running
+    {{- with .Values.redeploy }}
+    # 오퍼레이터가 마지막 체크포인트를 찾지 못해 멈췄을 때, 지정한 체크포인트에서 다시 띄운다.
+    # 번호를 올릴 때마다 한 번 실행된다(메인 레포 docs/runbooks/streaming-job-not-running.md).
+    initialSavepointPath: {{ required "redeploy.from(체크포인트 경로)을 지정한다" .from }}
+    savepointRedeployNonce: {{ required "redeploy.nonce(올릴 번호)를 지정한다" .nonce }}
+    {{- end }}
