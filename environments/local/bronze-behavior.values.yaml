@@ -16,10 +16,12 @@ secretEnv:
 # 넉넉히 준 값이다. 전부 띄워 잰 뒤 낮춘다(메인 레포 변경 007).
 jobManager:
   resources:
-    requests: {cpu: 250m, memory: 1536Mi}
-    limits: {cpu: 500m, memory: 1536Mi}
+    # 힙은 설정이 정한다. 다른 두 잡의 JobManager와 같은 값으로 맞춘다.
+    requests: {cpu: 250m, memory: 1Gi}
+    limits: {cpu: 500m, memory: 1Gi}
 taskManager:
   replicas: 1
   resources:
-    requests: {cpu: 500m, memory: 1536Mi}
-    limits: {cpu: 500m, memory: 1536Mi}
+    # 2026-12-23에 잰 최대 사용량은 989Mi였다.
+    requests: {cpu: 500m, memory: 1280Mi}
+    limits: {cpu: 500m, memory: 1280Mi}

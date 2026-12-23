@@ -15,7 +15,9 @@ from tests.static import manifests
 from tests.static.manifests import ROOT
 
 # 전부 띄우고 e2e를 돌려 잰 최대 사용량으로 상한을 낮춘 뒤의 합에 맞춘 한도다(메인 레포 변경 007).
-MEMORY_BUDGET_BYTES = 21 * 2**30
+# 변경 수집(원천 DB, Connect, 잡 하나)을 더하면서 1GiB를 올렸다(변경 012).
+# Docker에 준 메모리는 23.4GiB다.
+MEMORY_BUDGET_BYTES = 22 * 2**30
 # Docker에 준 CPU(10코어)의 1.2배다. 상한의 합이 32.8코어일 때는 노드가 다시 시작되면 Pod가
 # 한꺼번에 뜨면서 CPU가 포화되고 API 서버가 느려져 컨트롤러들이 재시작을 반복했다. 10코어로
 # 묶으면 포화는 없었지만 일이 몰리는 곳(잡 파일을 받는 S3)이 모자랐다(메인 레포 변경 010).
@@ -97,7 +99,7 @@ def test_infra_r8_every_container_declares_requests_and_limits() -> None:
 
 
 def test_infra_r8_memory_limits_fit_the_local_budget() -> None:
-    """[INFRA-R8] 계속 떠 있는 컨테이너의 메모리 상한 합이 한도(21GiB) 이하다."""
+    """[INFRA-R8] 계속 떠 있는 컨테이너의 메모리 상한 합이 한도(22GiB) 이하다."""
     running = [c for c in manifests.containers(manifests.rendered()) if c.long_running]
 
     total = sum((c.memory_limit_bytes or 0) * c.replicas for c in running)
@@ -499,7 +501,7 @@ def test_argocd_screen_is_reachable_from_the_host_over_tls_only() -> None:
     assert certificate["spec"]["issuerRef"]["name"] == "local-ca"
 
 
-STREAMING_JOBS = {"bronze-behavior", "silver-behavior", "gold-behavior"}
+STREAMING_JOBS = {"bronze-behavior", "silver-behavior", "gold-behavior", "silver-products"}
 STREAMING_IMAGE = f"{REGISTRY_ADDRESS}/tidelake/streaming"
 
 

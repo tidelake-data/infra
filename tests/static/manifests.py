@@ -214,6 +214,17 @@ def _strimzi_containers(doc: Doc) -> list[Container]:
                 True,
             )
         ]
+    if kind == "KafkaConnect":
+        return [
+            Container(
+                f"{kind}/{name}",
+                "connect",
+                spec.get("image"),
+                spec.get("resources") or {},
+                int(spec["replicas"]),
+                True,
+            )
+        ]
     found = []
     for operator, settings in (spec.get("entityOperator") or {}).items():
         if operator in {"topicOperator", "userOperator"}:
@@ -328,7 +339,7 @@ def containers(docs: tuple[Doc, ...] | list[Doc]) -> list[Container]:
                 "spec": doc["spec"]["jobTemplate"]["spec"],
             }
             found += _pod_containers(job)
-        elif kind in {"Kafka", "KafkaNodePool"}:
+        elif kind in {"Kafka", "KafkaNodePool", "KafkaConnect"}:
             found += _strimzi_containers(doc)
         elif kind == "FlinkDeployment":
             found += _flink_containers(doc)

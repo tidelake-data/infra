@@ -9,7 +9,7 @@ from tests.cluster.test_catalog import session
 
 pytestmark = [pytest.mark.cluster, pytest.mark.jobs]
 
-JOBS = ("bronze-behavior", "silver-behavior", "gold-behavior")
+JOBS = ("bronze-behavior", "silver-behavior", "gold-behavior", "silver-products")
 REGISTRY_IMAGE = "localhost:8444/tidelake/streaming:"
 # 잡이 뜨면서 만드는 테이블. gold는 계약의 세 테이블이다.
 TABLES = {

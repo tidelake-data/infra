@@ -37,6 +37,8 @@ class Connection:
     image_registry_pull: tuple[str, str]
     grafana_url: str
     grafana_admin_password: str
+    commerce_db: tuple[str, int, str]
+    commerce_db_passwords: dict[str, str]
 
 
 @pytest.fixture(scope="session")
@@ -68,6 +70,15 @@ def connection() -> Connection:
         image_registry_pull=(env["IMAGE_REGISTRY_PULL_USER"], env["IMAGE_REGISTRY_PULL_PASSWORD"]),
         grafana_url=env["GRAFANA_URL"],
         grafana_admin_password=env["GRAFANA_ADMIN_PASSWORD"],
+        commerce_db=(
+            env["COMMERCE_DB_HOST"],
+            int(env["COMMERCE_DB_PORT"]),
+            env["COMMERCE_DB_NAME"],
+        ),
+        commerce_db_passwords={
+            role: env[f"COMMERCE_DB_{role.upper()}_PASSWORD"]
+            for role in ("loadgen", "debezium", "e2e")
+        },
     )
 
 

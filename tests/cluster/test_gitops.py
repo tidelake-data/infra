@@ -15,7 +15,7 @@ STATES = (
 )
 TOPIC = ("--namespace", "kafka", "kafkatopic", "commerce.behavior.v1")
 RETENTION = r"jsonpath={.spec.config.retention\.ms}"
-JOBS = {"bronze-behavior", "silver-behavior", "gold-behavior"}
+JOBS = {"bronze-behavior", "silver-behavior", "gold-behavior", "silver-products"}
 
 
 def application_states() -> dict[str, list[str]]:

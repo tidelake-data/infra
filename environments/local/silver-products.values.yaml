@@ -1,0 +1,23 @@
+# 원천 테이블 products의 변경을 읽어 silver.products에 상품마다 최신 값 하나를 두는 잡(jobs/silver-products).
+jar: /opt/flink/usrlib/silver-products.jar
+env:
+  KAFKA_BOOTSTRAP_SERVERS: tidelake-kafka-bootstrap.kafka.svc:9093
+  KAFKA_TOPIC: commerce.cdc.products.v1
+  # 컨슈머 그룹은 streaming- 으로 시작해야 권한이 있다
+  KAFKA_GROUP_ID: streaming-silver-products
+  KAFKA_USER: streaming
+  SCHEMA_REGISTRY_URL: https://schema-registry.kafka.svc:8081
+  SCHEMA_REGISTRY_USER: streaming
+secretEnv:
+  KAFKA_PASSWORD: {secret: kafka-user-streaming, key: password}
+  SCHEMA_REGISTRY_PASSWORD: {secret: schema-registry-streaming, key: password}
+# 변경은 이벤트보다 훨씬 적다. 다른 잡보다 작게 준다(메인 레포 변경 012).
+jobManager:
+  resources:
+    requests: {cpu: 200m, memory: 896Mi}
+    limits: {cpu: 400m, memory: 896Mi}
+taskManager:
+  replicas: 1
+  resources:
+    requests: {cpu: 200m, memory: 1Gi}
+    limits: {cpu: 400m, memory: 1Gi}

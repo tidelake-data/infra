@@ -1,0 +1,84 @@
+# 원천 DB(CDC-R1). 서비스가 쓰는 DB를 대신한다. 변경 수집 커넥터가 이 DB의 변경 로그를 읽는다.
+# 서비스(backend)가 생기기 전까지 쓰는 주체는 부하 생성기(loadgen)다.
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: commerce-db
+  namespace: commerce
+spec:
+  instances: 1
+  # 변경 수집 커넥터(Debezium 3.8)가 지원하는 버전이다. 논리 복제(wal_level=logical)는 오퍼레이터의 기본값이다.
+  imageName: ghcr.io/cloudnative-pg/postgresql:18.7-standard-trixie
+  storage:
+    size: 2Gi
+  resources:
+    # 같은 이미지의 다른 DB 둘은 최대 81Mi, 0.08코어를 썼다(2026-12-23).
+    requests: {cpu: 50m, memory: 128Mi}
+    limits: {cpu: 150m, memory: 192Mi}
+  # 호스트와 커넥터가 로컬 CA 하나로 서버를 확인하도록 cert-manager가 발급한 인증서를 쓴다.
+  certificates:
+    serverTLSSecret: commerce-db-tls
+    serverCASecret: commerce-db-tls
+  bootstrap:
+    initdb:
+      database: commerce
+      owner: commerce
+      # DB를 처음 만들 때 한 번 실행된다. 테이블의 정의는 contracts.lock이 가리키는 커밋의
+      # sources.toml과 같아야 한다(CDC-R3, 정적 검사가 비교한다).
+      postInitApplicationSQL:
+        # 권한을 주려면 역할이 먼저 있어야 한다. 로그인과 비밀번호는 아래 managed.roles가 붙인다.
+        - CREATE ROLE loadgen
+        - CREATE ROLE debezium
+        - CREATE ROLE e2e
+        - CREATE TABLE public.products (product_id text NOT NULL, name text NOT NULL, category text NOT NULL, price bigint NOT NULL, status text NOT NULL, updated_at timestamptz NOT NULL, PRIMARY KEY (product_id))
+        - ALTER TABLE public.products OWNER TO commerce
+        # 삭제 레코드에 지워지기 전의 행 전체를 싣는다(CDC-R6). 기본값은 기본 키만 싣는다.
+        - ALTER TABLE public.products REPLICA IDENTITY FULL
+        # 처음부터 있는 상품 100건. 커넥터가 처음 뜰 때 이미 있던 행을 읽는지 새 클러스터마다 확인된다(CDC-R5).
+        - INSERT INTO public.products SELECT 'seed-' || lpad(i::text, 6, '0'), 'seed product ' || i, 'seed', 1000 * i, 'ON_SALE', now() FROM generate_series(1, 100) AS i
+        # 새 DB는 접속 권한이 모두에게서 회수돼 있다. 계정마다 필요한 것만 준다(CDC-R2).
+        - GRANT CONNECT ON DATABASE commerce TO loadgen, debezium, e2e
+        - GRANT USAGE ON SCHEMA public TO loadgen, debezium, e2e
+        - GRANT SELECT, INSERT, UPDATE, DELETE ON public.products TO loadgen
+        - GRANT SELECT ON public.products TO debezium, e2e
+        # 커넥터가 스스로 만들려면 테이블의 소유권이 필요하다. 미리 만들어 두고 읽기만 시킨다.
+        - CREATE PUBLICATION products_cdc FOR TABLE public.products
+  managed:
+    # 비밀번호는 scripts/secrets.sh가 만든 Secret에서 읽는다(INFRA-R14).
+    roles:
+      - name: loadgen
+        ensure: present
+        login: true
+        passwordSecret:
+          name: commerce-db-loadgen
+      - name: debezium
+        ensure: present
+        login: true
+        # 변경 로그를 읽는 권한이다. 테이블에는 읽기만 된다.
+        replication: true
+        passwordSecret:
+          name: commerce-db-debezium
+      - name: e2e
+        ensure: present
+        login: true
+        passwordSecret:
+          name: commerce-db-e2e
+    services:
+      additional:
+        # kind/cluster.yaml이 호스트 5433을 이 NodePort에 잇는다. loadgen과 e2e가 호스트에서 붙는다.
+        - selectorType: rw
+          serviceTemplate:
+            metadata:
+              name: commerce-db-external
+            spec:
+              type: NodePort
+              ports:
+                - name: postgres
+                  port: 5432
+                  targetPort: 5432
+                  nodePort: 32432
+  postgresql:
+    # TLS 접속만 받는다(CDC-R1). 기본 규칙은 평문도 받으므로 그 앞에서 막는다.
+    pg_hba:
+      - hostssl all all all scram-sha-256
+      - hostnossl all all all reject

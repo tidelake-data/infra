@@ -23,7 +23,7 @@ server:
     nodePortHttps: 32445
   resources:
     requests: {cpu: 50m, memory: 64Mi}
-    limits: {cpu: 200m, memory: 128Mi}
+    limits: {cpu: 100m, memory: 128Mi}
 repoServer:
   resources:
     requests: {cpu: 50m, memory: 128Mi}
@@ -35,7 +35,7 @@ repoServer:
 redis:
   resources:
     requests: {cpu: 20m, memory: 32Mi}
-    limits: {cpu: 100m, memory: 128Mi}
+    limits: {cpu: 50m, memory: 128Mi}
 redisSecretInit:
   resources:
     requests: {cpu: 10m, memory: 32Mi}

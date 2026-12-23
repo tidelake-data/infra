@@ -20,7 +20,8 @@ spec:
   resources:
     requests: {cpu: 250m, memory: 1Gi}
     # 힙 1g에 최대 사용량이 554Mi였다. 힙을 다 써도 힙 밖 몫(약 200Mi)까지 1280Mi 안에 든다.
-    limits: {cpu: 700m, memory: 1280Mi}
+    # 과부하 검증에서 최대 0.35코어를 썼다(2026-12-23).
+    limits: {cpu: 500m, memory: 1280Mi}
   jvmOptions:
     "-Xms": 1g
     "-Xmx": 1g

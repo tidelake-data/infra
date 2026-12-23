@@ -38,6 +38,9 @@ spec:
     acls:
       - resource: {type: topic, name: commerce.behavior.v1, patternType: literal}
         operations: [Read, Describe]
+      # 원천 테이블의 변경(잡 silver-products가 읽는다)
+      - resource: {type: topic, name: commerce.cdc.products.v1, patternType: literal}
+        operations: [Read, Describe]
       # 걸러 낸 이벤트를 격리 토픽에 쓴다. 읽을 권한은 주지 않는다.
       - resource: {type: topic, name: commerce.behavior.dlq.v1, patternType: literal}
         operations: [Write, Describe]
@@ -84,3 +87,25 @@ spec:
         operations: [All]
       - resource: {type: cluster}
         operations: [Describe]
+---
+# 변경 수집 커넥터(Kafka Connect). 자기 상태를 두는 토픽 셋과 변경 토픽에만 닿는다.
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaUser
+metadata:
+  name: connect
+  namespace: kafka
+  labels:
+    strimzi.io/cluster: tidelake
+spec:
+  authentication:
+    type: scram-sha-512
+  authorization:
+    type: simple
+    acls:
+      # Connect는 상태 토픽을 스스로 만들고 설정을 확인한다.
+      - resource: {type: topic, name: connect-cluster-, patternType: prefix}
+        operations: [Create, Describe, DescribeConfigs, Read, Write]
+      - resource: {type: group, name: connect-cluster, patternType: literal}
+        operations: [Read, Describe]
+      - resource: {type: topic, name: commerce.cdc.products.v1, patternType: literal}
+        operations: [Write, Describe]

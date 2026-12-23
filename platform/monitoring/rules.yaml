@@ -29,6 +29,12 @@ spec:
           labels: {severity: critical, app: gold-behavior}
           annotations:
             summary: gold-behavior 잡이 2분 넘게 실행 중이 아니다
+        - alert: StreamingJobNotRunning
+          expr: absent(flink_jobmanager_numRunningJobs{app="silver-products"} >= 1)
+          for: 2m
+          labels: {severity: critical, app: silver-products}
+          annotations:
+            summary: silver-products 잡이 2분 넘게 실행 중이 아니다
         # 체크포인트 주기가 10초이므로 2분 동안 3번 넘게 실패하고 한 번도 끝나지 않았으면 연속 실패다.
         - alert: CheckpointsFailing
           expr: >-

@@ -15,7 +15,7 @@ spec:
   resources:
     # 2026-12-23에 잰 최대 사용량은 145Mi였다.
     requests: {cpu: 100m, memory: 128Mi}
-    limits: {cpu: 250m, memory: 256Mi}
+    limits: {cpu: 250m, memory: 192Mi}
   bootstrap:
     initdb:
       database: polaris

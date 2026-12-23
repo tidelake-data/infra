@@ -284,3 +284,26 @@ spec:
     name: local-ca
     kind: ClusterIssuer
     group: cert-manager.io
+---
+# 원천 DB. 호스트에서 localhost:5433으로, 커넥터는 클러스터 안의 이름으로 붙는다(CDC-R1).
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: commerce-db-tls
+  namespace: commerce
+spec:
+  secretName: commerce-db-tls
+  dnsNames:
+    - localhost
+    - commerce-db-rw
+    - commerce-db-rw.commerce
+    - commerce-db-rw.commerce.svc
+    - commerce-db-rw.commerce.svc.cluster.local
+  ipAddresses:
+    - 127.0.0.1
+  usages:
+    - server auth
+  issuerRef:
+    name: local-ca
+    kind: ClusterIssuer
+    group: cert-manager.io

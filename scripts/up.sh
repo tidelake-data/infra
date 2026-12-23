@@ -2,7 +2,7 @@
 # 로컬 클러스터와 모든 구성 요소를 띄운다(INFRA-R1). 다시 실행해도 결과가 같다(INFRA-R3).
 #
 # 직접 하는 일은 클러스터 생성, Argo CD 설치, 루트 Application 적용, 로컬 Secret 생성,
-# 잡 이미지를 저장소에 올리는 것뿐이다.
+# 잡과 Connect의 이미지를 저장소에 올리는 것뿐이다.
 # 나머지는 Argo CD가 GitHub의 선언에서 반영한다(INFRA-R10).
 # 기본으로 main을 따라가므로, 띄운 뒤에는 main에 머지된 선언이 다시 실행하지 않아도 반영된다(INFRA-R24).
 #
@@ -59,6 +59,10 @@ fetch_declared() {
   mkdir -p "$DECLARED_DIR"
   declared_file "$commit" environments/local/images.yaml >"$DECLARED_DIR/images.yaml"
   declared_file "$commit" contracts.lock >"$DECLARED_DIR/contracts.lock"
+  # Connect 이미지를 만드는 파일도 같은 커밋의 것을 쓴다.
+  mkdir -p "$DECLARED_DIR/connect-image"
+  declared_file "$commit" connectors/connect-image/Dockerfile >"$DECLARED_DIR/connect-image/Dockerfile"
+  declared_file "$commit" connectors/connect-image/pom.xml >"$DECLARED_DIR/connect-image/pom.xml"
 }
 
 ensure_cluster() {
@@ -139,7 +143,7 @@ schema_registry_ready() {
 }
 
 namespaces_exist() {
-  kubectl get namespace kafka storage catalog flink clickhouse registry monitoring >/dev/null 2>&1
+  kubectl get namespace kafka storage catalog flink clickhouse registry monitoring commerce >/dev/null 2>&1
 }
 
 wait_for() {
@@ -198,6 +202,12 @@ write_connection_info() {
     echo "CLICKHOUSE_E2E_PASSWORD=$(read_secret clickhouse clickhouse-users e2e-password)"
     echo "ARGOCD_URL=https://localhost:8445"
     echo "ARGOCD_ADMIN_PASSWORD=$(read_secret argocd argocd-initial-admin-secret password)"
+    echo "COMMERCE_DB_HOST=localhost"
+    echo "COMMERCE_DB_PORT=5433"
+    echo "COMMERCE_DB_NAME=commerce"
+    echo "COMMERCE_DB_LOADGEN_PASSWORD=$(read_secret commerce commerce-db-loadgen password)"
+    echo "COMMERCE_DB_DEBEZIUM_PASSWORD=$(read_secret commerce commerce-db-debezium password)"
+    echo "COMMERCE_DB_E2E_PASSWORD=$(read_secret commerce commerce-db-e2e password)"
     echo "GRAFANA_URL=https://localhost:8446"
     echo "GRAFANA_ADMIN_PASSWORD=$(read_secret monitoring grafana-admin password)"
     echo "IMAGE_REGISTRY_URL=https://localhost:8444"
@@ -218,7 +228,7 @@ install_argocd
 apply_root
 DEADLINE=$(($(date +%s) + UP_TIMEOUT))
 # 네임스페이스는 Argo CD가 만든다. 생긴 뒤에 그 안에 로컬 Secret을 넣는다.
-wait_for "네임스페이스 kafka, storage, catalog, flink, clickhouse, registry, monitoring" namespaces_exist
+wait_for "네임스페이스 kafka, storage, catalog, flink, clickhouse, registry, monitoring, commerce" namespaces_exist
 "$REPO_ROOT/scripts/secrets.sh"
 # 생산자는 스키마를 등록하지 않으므로 띄울 때 계약의 스키마를 넣어 둔다(INGEST-R7).
 # bronze 잡이 격리 토픽의 스키마를 읽으므로 잡을 기다리기 전에 넣는다(INFRA-R23).
@@ -229,7 +239,8 @@ CONTRACTS_LOCK="$DECLARED_DIR/contracts.lock" "$REPO_ROOT/scripts/register-schem
 # 잡 셋을 빼고 띄울 때는 그 이미지를 받을 잡이 없으므로 채우지 않는다.
 if [[ "$STREAMING_JOBS" == true ]]; then
   wait_for "이미지 저장소와 그 계정" registry_ready
-  IMAGES_FILE="$DECLARED_DIR/images.yaml" "$REPO_ROOT/scripts/images.sh"
+  IMAGES_FILE="$DECLARED_DIR/images.yaml" CONNECT_IMAGE_DIR="$DECLARED_DIR/connect-image" \
+    "$REPO_ROOT/scripts/images.sh"
 fi
 wait_for "Application 전체가 Synced, Healthy" all_ready
 write_connection_info

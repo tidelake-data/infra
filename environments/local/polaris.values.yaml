@@ -4,7 +4,8 @@ image:
   tag: "1.9.1"
 resources:
   requests: {cpu: 100m, memory: 384Mi}
-  limits: {cpu: 500m, memory: 768Mi}
+  # 2026-12-23에 잰 최대 사용량은 511Mi였다.
+  limits: {cpu: 500m, memory: 640Mi}
 # CPU 상한 안에서는 뜨는 데 1분쯤 걸린다. 기본값(5초 뒤부터 10초 간격 3회)이면 다 뜨기 전에
 # 종료시키기를 반복한다(INFRA-R26).
 livenessProbe:

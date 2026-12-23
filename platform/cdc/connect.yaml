@@ -1,0 +1,139 @@
+# 변경 수집(CDC-R4). Kafka Connect 한 대가 Debezium PostgreSQL 커넥터를 돌린다.
+# 이미지는 connectors/connect-image/에서 만들고 scripts/images.sh가 저장소에 올린다.
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaConnect
+metadata:
+  name: cdc
+  namespace: kafka
+  annotations:
+    # 커넥터를 REST 호출이 아니라 KafkaConnector 선언으로 관리한다.
+    strimzi.io/use-connector-resources: "true"
+spec:
+  version: 4.4.0
+  replicas: 1
+  # 태그는 environments/local/images.yaml의 connect와 같아야 한다(정적 검사가 비교한다).
+  image: localhost:8444/tidelake/connect:3.8.0-1
+  bootstrapServers: tidelake-kafka-bootstrap.kafka.svc:9093
+  groupId: connect-cluster
+  # Connect가 자기 상태를 두는 토픽이다. 스키마 레지스트리의 _schemas처럼 스스로 만든다.
+  offsetStorageTopic: connect-cluster-offsets
+  configStorageTopic: connect-cluster-configs
+  statusStorageTopic: connect-cluster-status
+  tls:
+    # Kafka 내부 리스너의 인증서를 발급한 로컬 CA
+    trustedCertificates:
+      - secretName: kafka-internal-tls
+        pattern: ca.crt
+  authentication:
+    type: scram-sha-512
+    username: connect
+    passwordSecret:
+      secretName: connect
+      password: password
+  config:
+    # 브로커가 한 대라 복제 수를 1로 둔다.
+    config.storage.replication.factor: 1
+    offset.storage.replication.factor: 1
+    status.storage.replication.factor: 1
+    # 커넥터 설정의 ${env:이름}을 컨테이너의 환경변수로 바꾼다. 비밀번호를 선언에 적지 않는다(INFRA-R14).
+    config.providers: env
+    config.providers.env.class: org.apache.kafka.common.config.provider.EnvVarConfigProvider
+  resources:
+    requests: {cpu: 100m, memory: 512Mi}
+    limits: {cpu: 400m, memory: 640Mi}
+  jvmOptions:
+    "-Xms": 384m
+    "-Xmx": 384m
+  template:
+    pod:
+      imagePullSecrets:
+        - name: registry-pull
+      volumes:
+        # DB와 스키마 레지스트리의 서버 인증서를 확인할 로컬 CA
+        - name: local-ca
+          secret:
+            secretName: kafka-internal-tls
+            items:
+              - key: ca.crt
+                path: ca.crt
+    connectContainer:
+      env:
+        - name: COMMERCE_DB_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: commerce-db-debezium
+              key: password
+        - name: SCHEMA_REGISTRY_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: schema-registry-auth
+              key: connect-password
+      volumeMounts:
+        - name: local-ca
+          mountPath: /mnt/local-ca
+---
+# 원천 테이블 products의 변경을 commerce.cdc.products.v1에 쓴다(CDC-R5, R6).
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaConnector
+metadata:
+  name: products
+  namespace: kafka
+  labels:
+    strimzi.io/cluster: cdc
+spec:
+  class: io.debezium.connector.postgresql.PostgresConnector
+  tasksMax: 1
+  # 태스크가 실패하면(레지스트리나 DB가 잠시 내려간 경우 등) 다시 띄운다.
+  autoRestart:
+    enabled: true
+  config:
+    database.hostname: commerce-db-rw.commerce.svc
+    database.port: 5432
+    database.dbname: commerce
+    database.user: debezium
+    database.password: ${env:COMMERCE_DB_PASSWORD}
+    database.sslmode: verify-full
+    database.sslrootcert: /mnt/local-ca/ca.crt
+    # 커넥터의 이름표다. 오프셋과 내부 이름에 쓰이므로 바꾸지 않는다.
+    topic.prefix: commerce
+    plugin.name: pgoutput
+    slot.name: debezium_products
+    # DB를 만들 때 함께 만든 것을 쓴다. 커넥터가 만들거나 고치지 않는다.
+    publication.name: products_cdc
+    publication.autocreate.mode: disabled
+    table.include.list: public.products
+    # 처음 뜰 때 있던 행을 먼저 읽고(CDC-R5) 그 뒤로는 변경 로그를 읽는다.
+    snapshot.mode: initial
+    # 하트비트는 끈다. 이 DB의 변경은 이 테이블뿐이라 읽은 위치가 변경마다 앞으로 간다.
+    # 다른 테이블이 생기면 WAL 누적 감시와 함께 켠다(메인 레포 로드맵 6단계).
+    heartbeat.interval.ms: 0
+    # 삭제는 값이 있는 레코드 하나로 보낸다. 값이 없는 표시 메시지를 따로 내지 않는다.
+    tombstones.on.delete: false
+    key.converter: org.apache.kafka.connect.storage.StringConverter
+    value.converter: io.confluent.connect.avro.AvroConverter
+    value.converter.schema.registry.url: https://schema-registry.kafka.svc:8081
+    # 스키마는 contracts의 등록 도구로만 들어간다. 레지스트리의 최신 스키마로만 쓴다(CDC-R4).
+    value.converter.auto.register.schemas: false
+    value.converter.use.latest.version: true
+    value.converter.latest.compatibility.strict: true
+    value.converter.basic.auth.credentials.source: USER_INFO
+    value.converter.basic.auth.user.info: connect:${env:SCHEMA_REGISTRY_PASSWORD}
+    value.converter.schema.registry.ssl.truststore.type: PEM
+    value.converter.schema.registry.ssl.truststore.location: /mnt/local-ca/ca.crt
+    transforms: unwrap,rename,name,route,key
+    # Debezium의 봉투(바뀌기 전 값, 바뀐 뒤 값, 출처)를 한 겹으로 편다. 삭제는 지워지기 전 값으로 채운다.
+    transforms.unwrap.type: io.debezium.transforms.ExtractNewRecordState
+    transforms.unwrap.delete.tombstone.handling.mode: rewrite
+    transforms.unwrap.add.fields: op,lsn,source.ts_ms
+    # 붙은 필드의 이름을 계약의 이름으로 바꾼다. 삭제 여부는 op가 말하므로 따로 붙은 표시는 뺀다.
+    transforms.rename.type: org.apache.kafka.connect.transforms.ReplaceField$Value
+    transforms.rename.exclude: __deleted
+    transforms.rename.renames: __op:op,__lsn:source_lsn,__source_ts_ms:source_ts_ms
+    transforms.name.type: org.apache.kafka.connect.transforms.SetSchemaMetadata$Value
+    transforms.name.schema.name: etl.commerce.cdc.v1.ProductChange
+    transforms.route.type: org.apache.kafka.connect.transforms.RegexRouter
+    transforms.route.regex: commerce\.public\.products
+    transforms.route.replacement: commerce.cdc.products.v1
+    # 메시지 키는 기본 키의 값 그대로다. 같은 상품의 변경이 같은 파티션에 순서대로 들어간다.
+    transforms.key.type: org.apache.kafka.connect.transforms.ExtractField$Key
+    transforms.key.field: product_id

@@ -1,0 +1,22 @@
+# 변경 수집 커넥터(Kafka Connect). 이미지 저장소의 계정이 만들어진 뒤에 반영한다.
+# 이미지를 저장소에서 받아야 뜨므로 잡 셋을 뺄 때 함께 뺀다.
+{{- if .Values.streamingJobs.enabled }}
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: cdc
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "7"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: kafka
+  source:
+    repoURL: {{ .Values.repoURL }}
+    targetRevision: {{ .Values.revision | quote }}
+    path: platform/cdc
+  {{- include "local-apps.common" . | nindent 2 }}
+{{- end }}

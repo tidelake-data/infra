@@ -11,7 +11,8 @@ spec:
     size: 2Gi
   resources:
     requests: {cpu: 100m, memory: 128Mi}
-    limits: {cpu: 250m, memory: 256Mi}
+    # 2026-12-23에 잰 최대 사용량은 81Mi였다.
+    limits: {cpu: 250m, memory: 192Mi}
   bootstrap:
     initdb:
       database: registry
