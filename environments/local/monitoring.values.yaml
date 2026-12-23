@@ -61,6 +61,8 @@ prometheus:
     evaluationInterval: 15s
     # 보존 기간(OBS-R8).
     retention: 2d
+    # 볼륨(5Gi)이 차기 전에 오래된 것부터 지운다.
+    retentionSize: 4GB
     # 이 차트가 만든 것이 아닌 수집 선언과 규칙(platform/monitoring)도 읽는다.
     podMonitorSelectorNilUsesHelmValues: false
     serviceMonitorSelectorNilUsesHelmValues: false
