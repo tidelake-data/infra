@@ -1,5 +1,6 @@
 # SeaweedFS 차트 4.57.0. 로컬과 테스트 전용 오브젝트 스토리지다(운영은 S3).
-# 데이터는 emptyDir에 두어 클러스터와 함께 지운다.
+# 데이터는 영구 볼륨에 둔다. Pod가 다시 만들어져도 남고, 클러스터를 지우면 같이 지워진다(INFRA-R27).
+# 카탈로그의 기록은 PostgreSQL에 남으므로, 여기가 Pod와 같이 비워지면 테이블이 깨진다.
 global:
   seaweedfs:
     # 내부 구성 요소 사이의 상호 TLS는 이번 범위 밖이다(변경 002 spec). 밖에서 붙는 S3 접속점만 TLS로 연다.
@@ -9,16 +10,21 @@ master:
   volumeSizeLimitMB: 100
   volumePreallocate: false
   defaultReplication: "000"
-  data: {type: emptyDir}
+  data: {type: persistentVolumeClaim, size: 1Gi, storageClass: standard}
   logs: {type: emptyDir}
   resources:
     requests: {cpu: 50m, memory: 64Mi}
     limits: {cpu: 150m, memory: 128Mi}
 volume:
   replicas: 1
+  # 볼륨 크기를 바꿀 때 도는 보조 Job이다. 고정하지 않은 이미지를 쓰고 로컬에서는 크기를 바꾸지 않는다.
+  resizeHook:
+    enabled: false
   dataDirs:
     - name: data1
-      type: emptyDir
+      type: persistentVolumeClaim
+      size: 12Gi
+      storageClass: standard
       # 볼륨 하나가 100MB라 자리 100개가 10GB다. 20개로는 e2e(10만 건) 동안 체크포인트와 테이블 파일로
       # 다 차서 쓰기가 실패했다. 미리 잡아 두지 않으므로(volumePreallocate) 쓴 만큼만 디스크를 쓴다.
       maxVolumes: 100
@@ -30,7 +36,7 @@ volume:
 filer:
   replicas: 1
   defaultReplicaPlacement: "000"
-  data: {type: emptyDir}
+  data: {type: persistentVolumeClaim, size: 1Gi, storageClass: standard}
   logs: {type: emptyDir}
   resources:
     requests: {cpu: 50m, memory: 128Mi}
