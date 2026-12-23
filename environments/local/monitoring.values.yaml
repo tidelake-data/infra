@@ -64,8 +64,9 @@ prometheus:
             requests:
               storage: 5Gi
     resources:
-      requests: {cpu: 100m, memory: 384Mi}
-      limits: {cpu: 400m, memory: 768Mi}
+      # 띄운 직후 120Mi를 썼다. 시계열이 2일 치 쌓일 몫을 둔다.
+      requests: {cpu: 100m, memory: 256Mi}
+      limits: {cpu: 400m, memory: 512Mi}
 grafana:
   # 대시보드와 데이터 소스는 선언에서 읽는다. 화면에서 고친 것은 저장되지 않는다(OBS-R6).
   defaultDashboardsEnabled: false
@@ -139,6 +140,7 @@ grafana:
   # platform/monitoring/dashboards.yaml의 ConfigMap을 읽는다.
   dashboardsConfigMaps:
     tidelake: grafana-dashboards
+  # 256Mi에서는 뜨는 도중에 메모리 부족으로 죽었다(2026-12-23, 재시작 3회).
   resources:
-    requests: {cpu: 50m, memory: 128Mi}
-    limits: {cpu: 200m, memory: 256Mi}
+    requests: {cpu: 50m, memory: 256Mi}
+    limits: {cpu: 200m, memory: 512Mi}
