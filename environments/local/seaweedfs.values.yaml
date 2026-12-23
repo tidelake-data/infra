@@ -24,7 +24,9 @@ volume:
       maxVolumes: 100
   resources:
     requests: {cpu: 50m, memory: 128Mi}
-    limits: {cpu: 150m, memory: 384Mi}
+    # Flink 잡은 뜰 때 잡 파일(약 200MB)을 여기에 올린다. 0.15코어에서는 세 잡이 같이 뜰 때
+    # 올리기가 시간 안에 끝나지 않아 잡 제출이 실패했다(메인 레포 변경 010).
+    limits: {cpu: 400m, memory: 384Mi}
 filer:
   replicas: 1
   defaultReplicaPlacement: "000"
@@ -32,7 +34,7 @@ filer:
   logs: {type: emptyDir}
   resources:
     requests: {cpu: 50m, memory: 128Mi}
-    limits: {cpu: 150m, memory: 384Mi}
+    limits: {cpu: 250m, memory: 384Mi}
 s3:
   enabled: true
   port: 8333
@@ -75,4 +77,4 @@ s3:
       http: 32333
   resources:
     requests: {cpu: 50m, memory: 96Mi}
-    limits: {cpu: 150m, memory: 256Mi}
+    limits: {cpu: 500m, memory: 256Mi}
