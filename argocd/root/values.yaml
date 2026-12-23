@@ -1,3 +1,6 @@
 # Argo CD가 읽을 이 레포의 주소와 커밋. revision은 up.sh가 현재 커밋으로 채운다.
 repoURL: https://github.com/tidelake-data/infra.git
 revision: ""
+# 스트리밍 잡 셋을 띄울지. 자원이 모자란 곳(GitHub 러너)에서는 up.sh가 false로 채운다.
+streamingJobs:
+  enabled: true

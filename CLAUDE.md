@@ -24,6 +24,7 @@
 
 ```bash
 ./scripts/up.sh                    # 클러스터와 모든 구성 요소를 띄운다(현재 커밋이 push되어 있어야 한다)
+STREAMING_JOBS=false ./scripts/up.sh   # 스트리밍 잡 셋을 빼고 띄운다(야간 워크플로가 이렇게 띄운다)
 ./scripts/down.sh                  # 클러스터와 데이터를 모두 지운다
 ./scripts/status.sh                # Application과 Pod 상태를 출력한다
 uv run pytest                      # 정적 테스트(차트를 내려받는다)
@@ -33,6 +34,7 @@ python3 .claude/harness/check.py   # 하네스 배포 파일이 고쳐지지 않
 ```
 
 작업을 끝내기 전에 정적 테스트와 lint를 돌리고 결과를 그대로 보고한다. 선언을 바꿨으면 클러스터 테스트도 돌린다.
+야간 워크플로의 GitHub 러너(4 vCPU, 16GB)에는 잡 셋이 들어가지 않아 `jobs` 표식의 테스트(INFRA-R16, R23)를 뺀다. 잡이나 이미지 채우기를 바꿨으면 이 Mac에서 `uv run pytest -m lifecycle`과 `-m cluster`를 돌린다.
 
 ## 이 레포의 규칙
 

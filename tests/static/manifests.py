@@ -83,11 +83,17 @@ def _load(text: str) -> list[Doc]:
     return [doc for doc in yaml.safe_load_all(text) if isinstance(doc, dict)]
 
 
+def template(chart: Path, *settings: str) -> list[Doc]:
+    """이 레포의 차트 하나를 주어진 값(`이름=값`)으로 렌더링한다."""
+    values = (f"revision={TEST_REVISION}", *settings)
+    given = [arg for value in values for arg in ("--set", value)]
+    return _load(_helm("root", str(chart), *given))
+
+
 @functools.cache
 def applications() -> tuple[Doc, ...]:
     """루트 Application이 만들어 내는 구성 요소별 Application 목록."""
-    rendered = _helm("root", str(ROOT_CHART), "--set", f"revision={TEST_REVISION}")
-    return tuple(doc for doc in _load(rendered) if doc.get("kind") == "Application")
+    return tuple(doc for doc in template(ROOT_CHART) if doc.get("kind") == "Application")
 
 
 def _value_args(source: Doc, workdir: Path) -> list[str]:

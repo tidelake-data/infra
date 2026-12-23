@@ -15,13 +15,18 @@ STATES = (
 )
 TOPIC = ("--namespace", "kafka", "kafkatopic", "commerce.behavior.v1")
 RETENTION = r"jsonpath={.spec.config.retention\.ms}"
+JOBS = {"bronze-behavior", "silver-behavior", "gold-behavior"}
+
+
+def application_states() -> dict[str, list[str]]:
+    listed = run("kubectl", "--namespace", "argocd", "get", "applications", "--output", STATES)
+    assert listed.returncode == 0, listed.stderr
+    return {line.split()[0]: line.split()[1:] for line in listed.stdout.splitlines() if line}
 
 
 def test_infra_r10_every_application_is_synced_and_healthy() -> None:
     """[INFRA-R10] 띄운 뒤 모든 Application이 Synced, Healthy다."""
-    listed = run("kubectl", "--namespace", "argocd", "get", "applications", "--output", STATES)
-    assert listed.returncode == 0, listed.stderr
-    states = {line.split()[0]: line.split()[1:] for line in listed.stdout.splitlines() if line}
+    states = application_states()
 
     expected = {
         "root",
@@ -41,12 +46,19 @@ def test_infra_r10_every_application_is_synced_and_healthy() -> None:
         "registry",
         "harbor",
         "registry-setup",
-        "bronze-behavior",
-        "silver-behavior",
-        "gold-behavior",
     }
-    assert set(states) == expected
+    # 잡 셋은 빼고 띄울 수 있다. 떠 있으면 아래 검사가 같이 본다.
+    assert set(states) - JOBS == expected
     assert all(state == ["Synced", "Healthy"] for state in states.values()), states
+
+
+@pytest.mark.jobs
+def test_infra_r16_streaming_jobs_are_applications() -> None:
+    """[INFRA-R16] 잡 셋은 Application으로 선언되어 Argo CD가 반영한다."""
+    states = application_states()
+
+    assert set(states) >= JOBS
+    assert all(states[job] == ["Synced", "Healthy"] for job in JOBS), states
 
 
 def test_infra_r10_manual_change_is_reverted() -> None:

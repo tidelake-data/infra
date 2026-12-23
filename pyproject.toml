@@ -26,6 +26,7 @@ markers = [
   "cluster: 로컬 kind 클러스터가 떠 있어야 하는 테스트",
   "lifecycle: 클러스터를 직접 띄우는 테스트(끝나면 떠 있다)",
   "teardown: 클러스터를 지우는 테스트",
+  "jobs: 스트리밍 잡 셋이 떠 있어야 하는 테스트(잡 셋을 빼고 띄운 곳에서는 `not jobs`로 뺀다)",
 ]
 
 [tool.mypy]
