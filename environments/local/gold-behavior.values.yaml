@@ -13,5 +13,6 @@ jobManager:
 taskManager:
   replicas: 1
   resources:
-    requests: {cpu: 500m, memory: 2Gi}
-    limits: {cpu: 500m, memory: 2Gi}
+    # 2026-12-23에 잰 최대 사용량은 1543Mi였다.
+    requests: {cpu: 500m, memory: 1792Mi}
+    limits: {cpu: 500m, memory: 1792Mi}

@@ -30,10 +30,11 @@ internalTLS:
 # DB 서버 인증서를 발급한 CA(CloudNativePG가 만든다).
 caBundleSecretName: registry-db-ca
 nginx:
-  # 2026-12-23에 잰 최대 사용량은 27Mi였다.
+  # 평소 최대 사용량은 27Mi였다(2026-12-23). 64Mi에서는 잡과 Connect 이미지를 올리는 도중에
+  # 메모리 부족으로 세 번 죽어 올리기가 끊겼다(2026-12-24).
   resources:
     requests: {cpu: 20m, memory: 32Mi}
-    limits: {cpu: 100m, memory: 64Mi}
+    limits: {cpu: 100m, memory: 128Mi}
 portal:
   # 2026-12-23에 잰 최대 사용량은 12Mi였다.
   resources:
@@ -49,27 +50,27 @@ core:
   # 2026-12-23에 잰 최대 사용량은 111Mi였다.
   resources:
     requests: {cpu: 50m, memory: 128Mi}
-    limits: {cpu: 200m, memory: 192Mi}
+    limits: {cpu: 100m, memory: 192Mi}
 jobservice:
   existingSecret: harbor-secrets
   extraEnvVars:
     - {name: PGSSLROOTCERT, value: /harbor_cust_cert/custom-ca.crt}
   resources:
     requests: {cpu: 20m, memory: 64Mi}
-    limits: {cpu: 150m, memory: 128Mi}
+    limits: {cpu: 100m, memory: 128Mi}
 registry:
   existingSecret: harbor-secrets
   credentials:
     existingSecret: harbor-secrets
   registry:
-    # 2026-12-23에 잰 최대 사용량은 38Mi였다. 이미지를 올릴 때를 위해 여유를 둔다.
+    # 이미지를 올린 날의 최대 사용량은 39Mi, 0.01코어였다(2026-12-23).
     resources:
       requests: {cpu: 50m, memory: 64Mi}
-      limits: {cpu: 200m, memory: 256Mi}
+      limits: {cpu: 100m, memory: 128Mi}
   controller:
     resources:
       requests: {cpu: 10m, memory: 32Mi}
-      limits: {cpu: 50m, memory: 128Mi}
+      limits: {cpu: 50m, memory: 96Mi}
 trivy:
   # 취약점 검사는 범위 밖이다(메인 레포 변경 007).
   enabled: false

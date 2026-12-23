@@ -1,4 +1,4 @@
-"""새 클러스터의 저장소를 채우는 스크립트의 검증(INFRA-R23). 저장소와 Docker는 흉내 낸다.
+"""새 클러스터의 저장소를 채우는 스크립트의 검증(INFRA-R23, CDC-R4). 저장소와 Docker는 흉내 낸다.
 
 스크립트가 부르는 바깥 명령(kubectl, curl, docker)을 가짜로 바꿔 PATH 앞에 두고,
 streaming 레포는 임시 폴더에 진짜 git 레포로 만든다.
@@ -16,6 +16,7 @@ from tests.static.manifests import ROOT
 
 SCRIPT = ROOT / "scripts/images.sh"
 REPOSITORY = "localhost:8444/tidelake/streaming"
+CONNECT_IMAGE = "localhost:8444/tidelake/connect:3.8.0-1"
 
 KUBECTL = """#!/bin/sh
 # Secret의 값(base64)을 돌려준다.
@@ -62,7 +63,9 @@ def git(repo: Path, *args: str) -> str:
     return done.stdout.strip()
 
 
-def fill(tmp_path: Path, manifest_status: str, docker_fails: str = "") -> Outcome:
+def fill(
+    tmp_path: Path, manifest_status: str, docker_fails: str = "", connect_tag: str = "3.8.0-1"
+) -> Outcome:
     """가짜 환경에서 스크립트를 한 번 돌린다."""
     streaming = tmp_path / "streaming"
     streaming.mkdir()
@@ -73,7 +76,11 @@ def fill(tmp_path: Path, manifest_status: str, docker_fails: str = "") -> Outcom
     git(streaming, "commit", "--quiet", "--message", "fixture")
     commit = git(streaming, "rev-parse", "HEAD")
     images = tmp_path / "images.yaml"
-    images.write_text(f"images:\n  streaming: {commit}\n", encoding="utf-8")
+    images.write_text(
+        f"images:\n  streaming: {commit}\n  connect: {connect_tag}\n", encoding="utf-8"
+    )
+    connect_dir = tmp_path / "connect-image"
+    connect_dir.mkdir()
     fakes = tmp_path / "bin"
     fakes.mkdir()
     for name, text in (("kubectl", KUBECTL), ("curl", CURL), ("docker", DOCKER)):
@@ -91,6 +98,7 @@ def fill(tmp_path: Path, manifest_status: str, docker_fails: str = "") -> Outcom
             "PATH": f"{fakes}{os.pathsep}{os.environ['PATH']}",
             "IMAGES_FILE": str(images),
             "STREAMING_DIR": str(streaming),
+            "CONNECT_IMAGE_DIR": str(connect_dir),
             "CONTRACTS_DIR": str(tmp_path),
             "FAKE_MANIFEST_STATUS": manifest_status,
             "FAKE_DOCKER_FAILS": docker_fails,
@@ -118,7 +126,7 @@ def test_infra_r23_missing_image_is_built_from_the_pinned_commit_and_pushed(
 
     assert outcome.returncode == 0, outcome.stderr
     steps = [call.split()[0] for call in outcome.calls]
-    assert steps == ["login", "gradlew", "build", "push"]
+    assert steps[:4] == ["login", "gradlew", "build", "push"]
     assert "shadowJar" in outcome.calls[1]
     assert f"--tag {image}" in outcome.calls[2]
     assert outcome.calls[3].endswith(f" {image}")
@@ -147,4 +155,24 @@ def test_infra_r23_unexpected_registry_answer_is_a_failure_not_a_rebuild(tmp_pat
     outcome = fill(tmp_path, manifest_status="401")
 
     assert outcome.returncode != 0
+    assert not [call for call in outcome.calls if call.startswith(("build", "push"))]
+
+
+def test_cdc_r4_missing_connect_image_is_built_from_its_folder_and_pushed(tmp_path: Path) -> None:
+    """[CDC-R4] Connect 이미지가 저장소에 없으면 그 폴더에서 빌드해 images.yaml의 태그로 올린다."""
+    outcome = fill(tmp_path, manifest_status="404")
+
+    assert outcome.returncode == 0, outcome.stderr
+    steps = [call.split()[0] for call in outcome.calls]
+    assert steps[4:] == ["login", "build", "push"]
+    assert f"--tag {CONNECT_IMAGE} {tmp_path / 'connect-image'}" in outcome.calls[5]
+    assert outcome.calls[6].endswith(f" {CONNECT_IMAGE}")
+
+
+def test_cdc_r4_connect_tag_that_is_not_a_version_is_refused(tmp_path: Path) -> None:
+    """[CDC-R4] Connect 이미지의 태그가 <버전>-<번호> 형식이 아니면 올리지 않고 실패한다."""
+    outcome = fill(tmp_path, manifest_status="200", connect_tag="latest")
+
+    assert outcome.returncode != 0
+    assert "connect" in outcome.stderr
     assert not [call for call in outcome.calls if call.startswith(("build", "push"))]

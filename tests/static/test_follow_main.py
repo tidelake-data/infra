@@ -140,7 +140,11 @@ def test_infra_r24_up_fills_images_and_schemas_from_the_target() -> None:
     text = (ROOT / "scripts/up.sh").read_text(encoding="utf-8")
     schemas = (ROOT / "scripts/register-schemas.sh").read_text(encoding="utf-8")
 
-    assert 'IMAGES_FILE="$DECLARED_DIR/images.yaml" "$REPO_ROOT/scripts/images.sh"' in text
+    assert (
+        'IMAGES_FILE="$DECLARED_DIR/images.yaml" CONNECT_IMAGE_DIR="$DECLARED_DIR/connect-image"'
+        in text
+    )
+    assert 'declared_file "$commit" connectors/connect-image/Dockerfile' in text
     assert (
         'CONTRACTS_LOCK="$DECLARED_DIR/contracts.lock" "$REPO_ROOT/scripts/register-schemas.sh"'
         in text

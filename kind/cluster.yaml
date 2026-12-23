@@ -1,4 +1,4 @@
-# 로컬 클러스터. 노드 하나에 호스트 포트 여덟을 연결한다.
+# 로컬 클러스터. 노드 하나에 호스트 포트 아홉을 연결한다.
 # 호스트 포트는 구성 요소의 NodePort로 이어진다. 번호를 바꾸면 environments/local/의 values도 함께 바꾼다.
 kind: Cluster
 apiVersion: kind.x-k8s.io/v1alpha4
@@ -39,4 +39,8 @@ nodes:
       # 지표 조회 화면(Grafana, HTTPS)
       - containerPort: 32446
         hostPort: 8446
+        listenAddress: "127.0.0.1"
+      # 원천 DB(PostgreSQL, TLS). 호스트의 PostgreSQL과 겹치지 않게 5433을 쓴다.
+      - containerPort: 32432
+        hostPort: 5433
         listenAddress: "127.0.0.1"

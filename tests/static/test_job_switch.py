@@ -12,7 +12,7 @@ from pathlib import Path
 from tests.static import manifests
 from tests.static.manifests import ROOT
 
-JOBS = {"bronze-behavior", "silver-behavior", "gold-behavior"}
+JOBS = {"bronze-behavior", "silver-behavior", "gold-behavior", "silver-products"}
 OFF = "streamingJobs.enabled=false"
 UP = ROOT / "scripts/up.sh"
 
@@ -32,12 +32,12 @@ def test_streaming_jobs_are_deployed_unless_switched_off() -> None:
 
 
 def test_switching_jobs_off_removes_only_the_job_applications() -> None:
-    """잡 셋을 끄면 잡의 Application 셋만 빠지고 나머지는 그대로다."""
+    """잡 셋을 끄면 잡과, 같은 저장소의 이미지로 뜨는 변경 수집 커넥터만 빠진다."""
     everything = names(manifests.template(manifests.ROOT_CHART))
 
     without_jobs = names(manifests.template(manifests.ROOT_CHART, OFF))
 
-    assert without_jobs == everything - JOBS
+    assert without_jobs == everything - JOBS - {"cdc"}
 
 
 def test_root_application_hands_the_switch_down() -> None:

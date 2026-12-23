@@ -10,7 +10,7 @@ set -euo pipefail
 source "$(dirname "$0")/cluster.sh"
 
 # 스키마 레지스트리 계정. 커뮤니티 판은 역할별 권한이 없어 인증만 가린다.
-REGISTRY_USERS=(admin contracts loadgen streaming)
+REGISTRY_USERS=(admin contracts loadgen streaming connect)
 
 WORK_DIR="$(mktemp -d)"
 trap 'rm -rf "$WORK_DIR"' EXIT
@@ -225,7 +225,7 @@ harbor_robots() {
     log "flink/registry-pull: 이미 있다"
     return
   fi
-  local name auth
+  local name auth namespace
   for name in "${HARBOR_ROBOTS[@]}"; do
     printf 'robot$%s+%s' "$HARBOR_PROJECT" "$name" >"$WORK_DIR/robot-$name.username"
     printf 'Aa1%s' "$(random 24)" >"$WORK_DIR/robot-$name.secret"
@@ -234,13 +234,16 @@ harbor_robots() {
       "--from-file=username=$WORK_DIR/robot-$name.username" \
       "--from-file=secret=$WORK_DIR/robot-$name.secret"
   done
-  # 노드가 잡 이미지를 받을 때 쓰는 사본(imagePullSecrets). 받는 계정만 넣는다.
+  # 노드가 잡과 Connect의 이미지를 받을 때 쓰는 사본(imagePullSecrets). 받는 계정만 넣는다.
   auth="$(cat "$WORK_DIR/robot-pull.username" <(printf ':') "$WORK_DIR/robot-pull.secret" | base64 | tr -d '\n')"
   printf '{"auths":{"%s":{"auth":"%s"}}}' "$REGISTRY_ADDRESS" "$auth" >"$WORK_DIR/registry-pull.json"
-  report "flink/registry-pull" \
-    kubectl create secret generic registry-pull --namespace flink \
-    --type=kubernetes.io/dockerconfigjson \
-    "--from-file=.dockerconfigjson=$WORK_DIR/registry-pull.json"
+  # flink의 것을 마지막에 만든다. 위의 검사가 이것으로 끝났는지를 본다.
+  for namespace in kafka flink; do
+    report "$namespace/registry-pull" \
+      kubectl create secret generic registry-pull --namespace "$namespace" \
+      --type=kubernetes.io/dockerconfigjson \
+      "--from-file=.dockerconfigjson=$WORK_DIR/registry-pull.json"
+  done
 }
 
 grafana_admin() {
@@ -256,7 +259,34 @@ grafana_admin() {
     "--from-file=password=$WORK_DIR/grafana-admin"
 }
 
+# 원천 DB의 계정(CDC-R2). 오퍼레이터가 이 Secret의 비밀번호를 역할에 넣는다.
+COMMERCE_DB_ROLES=(loadgen debezium e2e)
+
+commerce_db_roles() {
+  # 커넥터가 읽는 사본을 마지막에 만든다. 이것이 있으면 아래가 모두 끝난 것이다.
+  if exists kafka commerce-db-debezium; then
+    log "kafka/commerce-db-debezium: 이미 있다"
+    return
+  fi
+  local role
+  for role in "${COMMERCE_DB_ROLES[@]}"; do
+    printf '%s' "$(random 24)" >"$WORK_DIR/commerce-db-$role"
+    # 오퍼레이터가 받는 형식이다. username이 역할 이름과 같아야 한다.
+    report "commerce/commerce-db-$role" \
+      kubectl create secret generic "commerce-db-$role" --namespace commerce \
+      --type=kubernetes.io/basic-auth \
+      "--from-literal=username=$role" \
+      "--from-file=password=$WORK_DIR/commerce-db-$role"
+  done
+  # 변경 수집 커넥터(Kafka Connect)가 자기 네임스페이스에서 읽는 사본
+  report "kafka/commerce-db-debezium" \
+    kubectl create secret generic commerce-db-debezium --namespace kafka \
+    --from-literal=username=debezium \
+    "--from-file=password=$WORK_DIR/commerce-db-debezium"
+}
+
 schema_registry_auth
+commerce_db_roles
 seaweedfs_s3_config
 polaris_credentials
 flink_webhook_keystore

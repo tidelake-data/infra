@@ -1,0 +1,193 @@
+"""원천 DB와 변경 수집 커넥터가 선언대로 떠서 도는지 검증한다(CDC-R1, R2, R4, R5, R6, R8)."""
+
+import json
+import time
+import uuid
+from collections.abc import Iterator
+from typing import Any
+
+import httpx
+import psycopg
+import pytest
+from confluent_kafka import OFFSET_BEGINNING, Consumer, TopicPartition
+
+from tests.cluster.conftest import Connection, run
+from tests.cluster.test_kafka import streaming
+
+pytestmark = pytest.mark.cluster
+
+TOPIC = "commerce.cdc.products.v1"
+SUBJECT = f"{TOPIC}-value"
+SEEDS = {f"seed-{number:06d}" for number in range(1, 101)}
+PARTITIONS = 3
+WAIT_SECONDS = 60
+REMOVE = "DELETE FROM public.products WHERE product_id = %s"
+
+
+def connect(connection: Connection, role: str, **overrides: Any) -> psycopg.Connection[Any]:
+    host, port, name = connection.commerce_db
+    settings: dict[str, Any] = {
+        "host": host,
+        "port": port,
+        "dbname": name,
+        "user": role,
+        "password": connection.commerce_db_passwords[role],
+        "sslmode": "verify-full",
+        "sslrootcert": connection.local_ca,
+        "connect_timeout": 10,
+        "autocommit": True,
+    }
+    return psycopg.connect(**{**settings, **overrides})
+
+
+@pytest.fixture
+def loadgen_db(connection: Connection) -> Iterator[psycopg.Connection[Any]]:
+    with connect(connection, "loadgen") as db:
+        yield db
+
+
+def read_keys(connection: Connection, wanted: str | None = None) -> list[tuple[str, int, int]]:
+    """토픽을 처음부터 끝까지 읽어 (키, 파티션, 오프셋)을 돌려준다. wanted를 주면 그 키만 모은다."""
+    consumer = Consumer(
+        {
+            **streaming(connection),
+            "group.id": f"streaming-test-{uuid.uuid4().hex[:8]}",
+            "enable.auto.commit": False,
+            # localhost가 IPv6로 먼저 풀리면 첫 연결이 거부되고, 끝 위치 조회가 그 실패로 끝난다.
+            "broker.address.family": "v4",
+        }
+    )
+    found: list[tuple[str, int, int]] = []
+    try:
+        partitions = [TopicPartition(TOPIC, p, OFFSET_BEGINNING) for p in range(PARTITIONS)]
+        ends = {p.partition: consumer.get_watermark_offsets(p, timeout=10)[1] for p in partitions}
+        consumer.assign(partitions)
+        positions = dict.fromkeys(ends, 0)
+        deadline = time.monotonic() + WAIT_SECONDS
+        while any(positions[p] < ends[p] for p in ends) and time.monotonic() < deadline:
+            message = consumer.poll(1.0)
+            if message is None or message.error() is not None:
+                continue
+            partition, offset, raw = message.partition(), message.offset(), message.key()
+            assert partition is not None
+            assert offset is not None
+            assert raw is not None
+            positions[partition] = offset + 1
+            key = raw.decode()
+            if wanted is None or key == wanted:
+                found.append((key, partition, offset))
+    finally:
+        consumer.close()
+    return found
+
+
+def test_cdc_r1_plaintext_connection_is_rejected(connection: Connection) -> None:
+    """[CDC-R1] 원천 DB에 TLS 없이 접속하면 거부된다."""
+    with pytest.raises(psycopg.OperationalError):
+        connect(connection, "e2e", sslmode="disable", sslrootcert=None)
+
+
+def test_cdc_r1_wrong_password_is_rejected(connection: Connection) -> None:
+    """[CDC-R1] 틀린 비밀번호로 접속하면 거부된다."""
+    with pytest.raises(psycopg.OperationalError):
+        connect(connection, "e2e", password="wrong-" + uuid.uuid4().hex)
+
+
+def test_cdc_r1_server_certificate_is_issued_by_the_local_ca(connection: Connection) -> None:
+    """[CDC-R1] 서버 인증서를 로컬 CA와 이름(localhost)으로 확인하고 TLS로 접속한다."""
+    with connect(connection, "e2e") as db:
+        encrypted = db.execute("SELECT ssl FROM pg_stat_ssl WHERE pid = pg_backend_pid()")
+
+        assert encrypted.fetchone() == (True,)
+
+
+def test_cdc_r2_e2e_reads_but_cannot_write(connection: Connection) -> None:
+    """[CDC-R2] e2e 계정은 products를 읽기만 한다."""
+    with connect(connection, "e2e") as db:
+        assert db.execute("SELECT count(*) FROM public.products").fetchone() is not None
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            db.execute(REMOVE, ("no-such-product",))
+
+
+def test_cdc_r2_loadgen_cannot_create_tables(loadgen_db: psycopg.Connection[Any]) -> None:
+    """[CDC-R2] loadgen 계정은 products 밖의 테이블을 만들지 못한다."""
+    with pytest.raises(psycopg.errors.InsufficientPrivilege):
+        loadgen_db.execute("CREATE TABLE public.not_allowed (id int)")
+
+
+def test_cdc_r2_connector_account_cannot_write(connection: Connection) -> None:
+    """[CDC-R2] 커넥터 계정은 products에 쓰지 못한다."""
+    with connect(connection, "debezium") as db, pytest.raises(psycopg.errors.InsufficientPrivilege):
+        db.execute(REMOVE, ("no-such-product",))
+
+
+@pytest.mark.jobs
+def test_cdc_r4_connector_is_running() -> None:
+    """[CDC-R4] 선언한 커넥터와 그 태스크가 실행 상태다."""
+    target = ("--namespace", "kafka", "kafkaconnector", "products")
+    status = json.loads(
+        run("kubectl", "get", *target, "--output", "jsonpath={.status.connectorStatus}").stdout
+    )
+
+    assert status["connector"]["state"] == "RUNNING"
+    assert [task["state"] for task in status["tasks"]] == ["RUNNING"]
+
+
+@pytest.mark.jobs
+def test_cdc_r4_connector_registered_no_schema(connection: Connection) -> None:
+    """[CDC-R4] 커넥터가 변경을 보낸 뒤에도 레지스트리에는 contracts가 등록한 버전 하나만 있다."""
+    with httpx.Client(
+        base_url=connection.registry_url,
+        auth=(connection.registry_user, connection.registry_password),
+        verify=connection.local_ca,
+    ) as registry:
+        versions = registry.get(f"/subjects/{SUBJECT}/versions")
+        subjects = registry.get("/subjects")
+
+    assert versions.json() == [1]
+    # 커넥터가 키나 다른 이름으로 스키마를 올리지 않았다.
+    assert [s for s in subjects.json() if "cdc" in s or "products" in s] == [SUBJECT]
+
+
+@pytest.mark.jobs
+def test_cdc_r5_rows_that_existed_before_the_connector_are_in_the_topic(
+    connection: Connection,
+) -> None:
+    """[CDC-R5] 커넥터가 뜨기 전에 있던 상품 100건이 한 행에 한 건씩 토픽에 있다."""
+    keys = [key for key, _partition, _offset in read_keys(connection) if key in SEEDS]
+
+    assert set(keys) == SEEDS
+    assert len(keys) == len(SEEDS)
+
+
+@pytest.mark.jobs
+def test_cdc_r6_changes_to_one_product_arrive_in_commit_order(
+    connection: Connection, loadgen_db: psycopg.Connection[Any]
+) -> None:
+    """[CDC-R6] 한 상품의 삽입, 수정 2회, 삭제가 같은 파티션에 그 순서로 4건 들어온다."""
+    product = f"cluster-test-{uuid.uuid4().hex[:12]}"
+    loadgen_db.execute(
+        "INSERT INTO public.products VALUES (%s, 'n', 'c', 1, 'ON_SALE', now())", (product,)
+    )
+    loadgen_db.execute("UPDATE public.products SET price = 2 WHERE product_id = %s", (product,))
+    loadgen_db.execute("UPDATE public.products SET price = 3 WHERE product_id = %s", (product,))
+    loadgen_db.execute(REMOVE, (product,))
+
+    found: list[tuple[str, int, int]] = []
+    deadline = time.monotonic() + WAIT_SECONDS
+    while len(found) < 4 and time.monotonic() < deadline:
+        found = read_keys(connection, wanted=product)
+
+    assert len(found) == 4
+    assert len({partition for _key, partition, _offset in found}) == 1
+    offsets = [offset for _key, _partition, offset in found]
+    assert offsets == sorted(offsets)
+
+
+@pytest.mark.jobs
+def test_cdc_r8_products_job_is_running() -> None:
+    """[CDC-R8] silver-products 잡이 실행 중이다."""
+    target = ("--namespace", "flink", "flinkdeployment", "silver-products")
+    state = run("kubectl", "get", *target, "--output", "jsonpath={.status.jobStatus.state}").stdout
+
+    assert state == "RUNNING"

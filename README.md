@@ -49,6 +49,7 @@ STREAMING_JOBS=false ./scripts/up.sh     # 스트리밍 잡 셋을 빼고 띄운
 | 이미지 저장소 | `https://localhost:8444` |
 | Argo CD 화면 | `https://localhost:8445` |
 | 지표 조회 화면(Grafana) | `https://localhost:8446` |
+| 원천 DB(PostgreSQL, TLS) | `localhost:5433`(DB `commerce`) |
 
 ## 구조
 
@@ -73,6 +74,6 @@ uv run pytest                 # 정적 테스트: 자원 상한의 합, 버전 �
 uv run pytest -m cluster      # 떠 있는 클러스터에 접속하는 테스트(접속 정보를 환경변수로 올린 뒤)
 ```
 
-자원 상한은 예산으로 묶여 있다. 계속 떠 있는 컨테이너의 메모리 상한 합은 21GiB 이하, CPU 상한 합은 12코어 이하이고, 넘으면 정적 테스트가 실패한다.
+자원 상한은 예산으로 묶여 있다. 계속 떠 있는 컨테이너의 메모리 상한 합은 22GiB 이하, CPU 상한 합은 12코어 이하이고, 넘으면 정적 테스트가 실패한다.
 
 요구사항과 현재 동작은 메인 레포의 [`docs/capabilities/INFRA.md`](https://github.com/tidelake-data/platform/blob/main/docs/capabilities/INFRA.md)에, 작업 규칙은 이 레포의 `CLAUDE.md`에 있다.

@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Connect 이미지에 넣을 Avro 컨버터와 그 의존성을 받는 데만 쓴다. 코드를 빌드하지 않는다. -->
+<project xmlns="http://maven.apache.org/POM/4.0.0">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>io.tidelake.infra</groupId>
+  <artifactId>connect-image-plugins</artifactId>
+  <version>1</version>
+  <packaging>pom</packaging>
+  <repositories>
+    <repository>
+      <id>confluent</id>
+      <url>https://packages.confluent.io/maven/</url>
+    </repository>
+  </repositories>
+  <dependencies>
+    <!-- 스키마 레지스트리(8.4.1)와 같은 버전의 컨버터. Debezium 이미지에는 들어 있지 않다. -->
+    <dependency>
+      <groupId>io.confluent</groupId>
+      <artifactId>kafka-connect-avro-converter</artifactId>
+      <version>8.4.1</version>
+      <exclusions>
+        <!-- Kafka의 클래스는 Connect가 이미 가진 것을 쓴다. -->
+        <exclusion>
+          <groupId>org.apache.kafka</groupId>
+          <artifactId>*</artifactId>
+        </exclusion>
+        <exclusion>
+          <groupId>org.slf4j</groupId>
+          <artifactId>*</artifactId>
+        </exclusion>
+      </exclusions>
+    </dependency>
+  </dependencies>
+</project>

@@ -30,3 +30,18 @@ spec:
   replicas: 1
   config:
     retention.ms: 604800000
+---
+# 원천 테이블 products의 변경. 키(상품)마다 마지막 레코드를 지우지 않고 둔다.
+# 잡을 처음부터 다시 돌려도 이 토픽만으로 silver.products를 다시 만들 수 있다.
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaTopic
+metadata:
+  name: commerce.cdc.products.v1
+  namespace: kafka
+  labels:
+    strimzi.io/cluster: tidelake
+spec:
+  partitions: 3
+  replicas: 1
+  config:
+    cleanup.policy: compact

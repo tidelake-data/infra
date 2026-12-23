@@ -38,3 +38,9 @@ apiVersion: v1
 kind: Namespace
 metadata:
   name: monitoring
+---
+# 원천 DB(PostgreSQL)
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: commerce

@@ -15,7 +15,7 @@ STATES = (
 )
 TOPIC = ("--namespace", "kafka", "kafkatopic", "commerce.behavior.v1")
 RETENTION = r"jsonpath={.spec.config.retention\.ms}"
-JOBS = {"bronze-behavior", "silver-behavior", "gold-behavior"}
+JOBS = {"bronze-behavior", "silver-behavior", "gold-behavior", "silver-products"}
 
 
 def application_states() -> dict[str, list[str]]:
@@ -46,9 +46,13 @@ def test_infra_r10_every_application_is_synced_and_healthy() -> None:
         "registry",
         "harbor",
         "registry-setup",
+        "monitoring",
+        "monitoring-dashboards",
+        "monitoring-config",
+        "commerce-db",
     }
-    # 잡 셋은 빼고 띄울 수 있다. 떠 있으면 아래 검사가 같이 본다.
-    assert set(states) - JOBS == expected
+    # 잡 셋과 그 잡이 읽는 변경 수집은 빼고 띄울 수 있다. 떠 있으면 아래 검사가 같이 본다.
+    assert set(states) - JOBS - {"cdc"} == expected
     assert all(state == ["Synced", "Healthy"] for state in states.values()), states
 
 
