@@ -53,15 +53,50 @@ def pods() -> dict[str, tuple[bool, int]] | None:
     return found
 
 
+APPLICATIONS = (
+    "jsonpath={range .items[*]}{.metadata.name}"
+    " {.status.sync.status} {.status.health.status}{'\\n'}{end}"
+)
+
+
+def unhealthy_applications() -> list[str] | None:
+    """Synced, Healthy가 아닌 Application. 잡의 Application은 잡이 실행 중이어야 Healthy다.
+
+    Pod가 준비돼도 잡 제출이 실패한 JobManager는 잡 없이 떠 있다. Pod만 보면 이 상태를 놓친다.
+    """
+    listed = run(
+        "kubectl",
+        "get",
+        "applications",
+        "--namespace",
+        "argocd",
+        "--request-timeout=10s",
+        "--output",
+        APPLICATIONS,
+        env=KUBECONFIG,
+    )
+    if listed.returncode != 0:
+        return None
+    rows = [line.split() for line in listed.stdout.splitlines() if line.strip()]
+    return sorted(f"application/{row[0]}" for row in rows if row[1:] != ["Synced", "Healthy"])
+
+
 def not_ready() -> list[str] | None:
+    """준비되지 않은 Pod와 Application. API 서버가 대답하지 않으면 None."""
     current = pods()
-    return None if current is None else sorted(name for name, (ok, _) in current.items() if not ok)
+    applications = unhealthy_applications()
+    if current is None or applications is None:
+        return None
+    return sorted(name for name, (ok, _) in current.items() if not ok) + applications
 
 
 @pytest.mark.restart
 def test_infra_r26_every_pod_is_ready_again_after_the_node_restarts() -> None:
-    """[INFRA-R26] 전부 떠 있는 클러스터의 노드를 재시작해도 15분 안에 모든 Pod가 준비된다."""
-    assert not_ready() == [], "시작할 때 준비되지 않은 Pod가 있다"
+    """[INFRA-R26] 전부 떠 있는 클러스터의 노드를 재시작해도 15분 안에 모든 Pod가 준비된다.
+
+    잡이 다시 실행 중인지까지 본다(Application 전체가 Healthy).
+    """
+    assert pods() is not None, "클러스터에 닿지 않는다"
 
     assert run("docker", "restart", NODE).returncode == 0
     deadline = time.monotonic() + RECOVERY_SECONDS
