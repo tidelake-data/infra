@@ -30,10 +30,11 @@ internalTLS:
 # DB 서버 인증서를 발급한 CA(CloudNativePG가 만든다).
 caBundleSecretName: registry-db-ca
 nginx:
-  # 2026-12-23에 잰 최대 사용량은 27Mi였다.
+  # 평소 최대 사용량은 27Mi였다(2026-12-23). 64Mi에서는 잡과 Connect 이미지를 올리는 도중에
+  # 메모리 부족으로 세 번 죽어 올리기가 끊겼다(2026-12-24).
   resources:
     requests: {cpu: 20m, memory: 32Mi}
-    limits: {cpu: 100m, memory: 64Mi}
+    limits: {cpu: 100m, memory: 128Mi}
 portal:
   # 2026-12-23에 잰 최대 사용량은 12Mi였다.
   resources:
@@ -69,7 +70,7 @@ registry:
   controller:
     resources:
       requests: {cpu: 10m, memory: 32Mi}
-      limits: {cpu: 50m, memory: 128Mi}
+      limits: {cpu: 50m, memory: 96Mi}
 trivy:
   # 취약점 검사는 범위 밖이다(메인 레포 변경 007).
   enabled: false
