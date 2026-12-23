@@ -11,6 +11,7 @@ if kind get clusters 2>/dev/null | grep -qx "$CLUSTER_NAME"; then
 else
   log "클러스터가 없다"
 fi
+forget_user_kubeconfig
 rm -rf "$LOCAL_DIR"
 rm -f "$CONNECTION_FILE"
 log "정리 완료"
