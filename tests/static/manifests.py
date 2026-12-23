@@ -83,9 +83,10 @@ def _load(text: str) -> list[Doc]:
     return [doc for doc in yaml.safe_load_all(text) if isinstance(doc, dict)]
 
 
-def template(chart: Path, *settings: str) -> list[Doc]:
-    """이 레포의 차트 하나를 주어진 값(`이름=값`)으로 렌더링한다."""
-    values = (f"revision={TEST_REVISION}", *settings)
+def template(chart: Path, *settings: str, revision: str | None = TEST_REVISION) -> list[Doc]:
+    """이 레포의 차트 하나를 값(`이름=값`)으로 렌더링한다. `revision=None`은 기본값을 본다."""
+    pinned = () if revision is None else (f"revision={revision}",)
+    values = (*pinned, *settings)
     given = [arg for value in values for arg in ("--set", value)]
     return _load(_helm("root", str(chart), *given))
 

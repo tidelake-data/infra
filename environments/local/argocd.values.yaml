@@ -42,6 +42,10 @@ redisSecretInit:
     limits: {cpu: 100m, memory: 64Mi}
 configs:
   cm:
+    # git을 확인하는 주기. 기본값(120초에 흔들림 60초)이면 main에 머지한 선언이 최대 3분 뒤에
+    # 반영된다. 레포가 하나뿐이어서 부하를 흩는 흔들림은 두지 않는다(INFRA-R25).
+    timeout.reconciliation: 30s
+    timeout.reconciliation.jitter: 0s
     # 루트 Application이 자식 Application의 준비를 기다리게 한다. 이 판정이 없으면 sync wave가
     # 자식이 만들어지기만 하면 다음으로 넘어가 순서가 지켜지지 않는다.
     resource.customizations.health.argoproj.io_Application: |

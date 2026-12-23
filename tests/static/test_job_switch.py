@@ -55,7 +55,7 @@ def test_up_hands_the_switch_to_the_root_application_and_skips_the_images() -> N
 
     assert any('--set "streamingJobs.enabled=$STREAMING_JOBS"' in line for line in lines)
     guard = lines.index('if [[ "$STREAMING_JOBS" == true ]]; then')
-    fill = lines.index('  "$REPO_ROOT/scripts/images.sh"')
+    (fill,) = [i for i, line in enumerate(lines) if line.endswith('"$REPO_ROOT/scripts/images.sh"')]
     assert guard < fill < lines.index("fi", guard)
 
 

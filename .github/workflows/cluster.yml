@@ -22,6 +22,8 @@ jobs:
     env:
       CONTRACTS_DIR: ${{ github.workspace }}/_contracts
       STREAMING_JOBS: "false"
+      # 로컬은 main을 따라가지만, 여기서는 검사하는 커밋의 선언을 띄워야 한다(INFRA-R24).
+      REVISION: ${{ github.sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

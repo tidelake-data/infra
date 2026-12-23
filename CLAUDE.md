@@ -8,7 +8,7 @@
 | 경로 | 내용 |
 | --- | --- |
 | `kind/cluster.yaml` | 로컬 클러스터의 노드와 호스트 포트(9094 Kafka, 8081 스키마 레지스트리, 8333 S3, 8181 카탈로그, 8443 ClickHouse, 8444 이미지 저장소, 8445 Argo CD) |
-| `argocd/root/` | 루트 Application 하나. `up.sh`가 반영할 커밋을 넣어 설치한다 |
+| `argocd/root/` | 루트 Application 하나. 기본으로 `main`을 따라가고, `up.sh`에 `REVISION`을 주면 그 커밋이나 브랜치에 고정한다 |
 | `argocd/local/` | 구성 요소별 Application과 반영 순서(sync wave) |
 | `platform/<구성 요소>/` | 기성 시스템의 선언(Kafka, 토픽, 사용자, 인증서, ClickHouse와 그 계정 등) |
 | `charts/schema-registry/` | 직접 만든 스키마 레지스트리 차트 |
@@ -23,7 +23,8 @@
 ## 명령
 
 ```bash
-./scripts/up.sh                    # 클러스터와 모든 구성 요소를 띄운다(현재 커밋이 push되어 있어야 한다)
+./scripts/up.sh                    # 클러스터와 모든 구성 요소를 띄운다. 띄운 뒤에는 main을 따라간다
+REVISION=<브랜치나 커밋> ./scripts/up.sh   # push한 브랜치나 커밋(40자)의 선언으로 띄운다
 STREAMING_JOBS=false ./scripts/up.sh   # 스트리밍 잡 셋을 빼고 띄운다(야간 워크플로가 이렇게 띄운다)
 ./scripts/down.sh                  # 클러스터와 데이터를 모두 지운다
 ./scripts/status.sh                # Application과 Pod 상태를 출력한다
@@ -41,7 +42,8 @@ python3 .claude/harness/check.py   # 하네스 배포 파일이 고쳐지지 않
 공통 작업 규칙은 메인 레포 `CLAUDE.md`에, 구조와 적용 방식은 `.claude/rules/infra.md`에 있다. 여기에는 자주 틀리는 것만 적는다.
 
 - **클러스터에 직접 적용하지 않는다.** 구성 요소는 Argo CD가 반영한다. `kubectl apply`, `helm upgrade`를 손으로 실행하지 않고, 스크립트에도 Argo CD 설치·루트 Application·로컬 Secret 외에는 넣지 않는다(정적 테스트가 본다).
-- **선언을 바꿔 보려면 커밋하고 push한다.** Argo CD는 GitHub의 push된 커밋만 읽는다. 브랜치에 push한 뒤 `up.sh`를 다시 실행한다.
+- **떠 있는 클러스터는 `main`을 따라간다.** `main`에 머지한 선언은 30초 안에 반영되기 시작한다. 끝에서 끝 검증을 돌리는 동안에는 머지하지 않는다.
+- **브랜치의 선언을 확인하려면 push한 뒤 `REVISION=<브랜치> ./scripts/up.sh`로 띄운다.** Argo CD는 GitHub에 push된 것만 읽는다. 확인이 끝나면 `./scripts/up.sh`로 `main`에 되돌린다. `up.sh`는 이미지 커밋과 계약 버전도 체크아웃이 아니라 따라가는 커밋에서 읽는다.
 - **모든 접속점은 TLS와 인증을 건다.** 평문 포트를 열거나 인증을 끄는 설정을 두지 않는다. 연결이 안 될 때 인증을 끄고 확인하지 않는다.
 - **비밀값을 파일에 적지 않는다.** 선언에는 Secret의 이름과 키만 참조한다. `.env.local`과 `.local/`은 `up.sh`가 만드는 로컬 접속 정보이고 읽지 않는다. 테스트는 환경변수로 받는다.
 - **버전은 정확히 고정한다.** 차트, 이미지, Kafka 버전에 범위나 `latest`를 쓰지 않는다. 올릴 때는 릴리스 노트를 확인하고 클러스터 테스트를 돌린다.
