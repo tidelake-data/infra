@@ -92,8 +92,12 @@ def test_obs_r4_container_usage_and_restarts_are_collected() -> None:
     """[OBS-R4] 컨테이너의 CPU·쓰로틀링·메모리(cAdvisor)와 재시작 횟수를 모은다."""
     docs = stack()
     kubelet = named(docs, "ServiceMonitor", "monitoring-kubelet")["spec"]
+    cadvisor = [e for e in kubelet["endpoints"] if e.get("path") == "/metrics/cadvisor"]
+    dropped = [r["regex"] for r in cadvisor[0]["metricRelabelings"] if r.get("action") == "drop"]
 
-    assert any(e.get("path") == "/metrics/cadvisor" for e in kubelet["endpoints"])
+    assert len(cadvisor) == 1
+    # 차트의 기본값은 쓰로틀링 지표를 버린다. 버리는 목록에 들어 있지 않아야 한다.
+    assert not any("cfs_throttled" in regex for regex in dropped)
     assert named(docs, "ServiceMonitor", "monitoring-kube-state-metrics")
     assert named(docs, "Deployment", "monitoring-kube-state-metrics")
 

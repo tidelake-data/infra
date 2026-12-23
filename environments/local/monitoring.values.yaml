@@ -25,6 +25,17 @@ defaultRules:
 kubelet:
   # 컨테이너별 CPU, 쓰로틀링, 메모리는 kubelet의 cAdvisor가 낸다(OBS-R4).
   enabled: true
+  serviceMonitor:
+    # 차트의 기본값은 CPU 상한에 걸려 멈춘 시간(container_cpu_cfs_throttled_seconds_total)을 버린다.
+    # 그 지표를 남기고, 쓰지 않는 것만 버린다.
+    cAdvisorMetricRelabelings:
+      - sourceLabels: [__name__]
+        action: drop
+        regex: 'container_(fs_.*|network_.*|spec.*|file_descriptors|tasks_state|threads_max|memory_mapped_file)'
+      # Pod에 속하지 않는 cgroup의 지표는 버린다.
+      - sourceLabels: [id, pod]
+        action: drop
+        regex: '.+;'
 kube-state-metrics:
   # 컨테이너 재시작 횟수를 낸다(OBS-R4).
   resources:

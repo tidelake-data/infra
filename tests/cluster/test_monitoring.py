@@ -119,8 +119,12 @@ def test_obs_r5_plain_http_and_missing_login_are_rejected(connection: Connection
     """[OBS-R5] 조회 화면과 조회 API는 평문 접속을 받지 않고, 로그인 없이는 401을 준다."""
     api = connection.grafana_url + f"{PROMETHEUS}/query"
 
-    with pytest.raises(httpx.HTTPError):
-        httpx.get(api.replace("https://", "http://"), params={"query": "up"}, timeout=10)
+    try:
+        plain = httpx.get(api.replace("https://", "http://"), params={"query": "up"}, timeout=10)
+    except httpx.TransportError:
+        plain = None
+    # 연결이 끊기거나, 서버가 평문 요청임을 알리는 400을 준다. 어느 쪽이든 내용은 주지 않는다.
+    assert plain is None or plain.status_code == httpx.codes.BAD_REQUEST, plain
     for auth in (None, ("admin", "wrong-password")):
         response = httpx.get(
             api, params={"query": "up"}, auth=auth, verify=connection.local_ca, timeout=10
