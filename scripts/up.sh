@@ -168,6 +168,7 @@ write_connection_info() {
 
 require_pushed_revision
 ensure_cluster
+sync_user_kubeconfig
 install_argocd
 apply_root
 DEADLINE=$(($(date +%s) + UP_TIMEOUT))
