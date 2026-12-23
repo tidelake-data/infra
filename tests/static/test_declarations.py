@@ -665,3 +665,20 @@ def test_infra_r26_kafka_entity_operators_are_given_time_to_start(operator: str)
     probe = kafka["spec"]["entityOperator"][operator]["livenessProbe"]
 
     assert probe["initialDelaySeconds"] >= 60
+
+
+@pytest.mark.parametrize("name", ["seaweedfs-master", "seaweedfs-volume", "seaweedfs-filer"])
+def test_infra_r27_object_storage_keeps_its_data_when_the_pod_is_recreated(name: str) -> None:
+    """[INFRA-R27] 오브젝트 스토리지의 데이터 경로는 Pod와 함께 지워지지 않는 볼륨에 있다.
+
+    카탈로그의 기록은 PostgreSQL의 영구 볼륨에 남는다. 데이터가 emptyDir에 있으면 SeaweedFS의
+    선언을 고쳐 Pod가 다시 만들어질 때 파일만 사라져 테이블이 깨진다(2026-12-23).
+    """
+    spec = named(list(manifests.rendered()), "StatefulSet", name)["spec"]
+    claimed = {claim["metadata"]["name"] for claim in spec.get("volumeClaimTemplates") or []}
+    (container,) = spec["template"]["spec"]["containers"]
+
+    data = [m["name"] for m in container["volumeMounts"] if m["mountPath"].startswith("/data")]
+
+    assert data, "데이터 경로를 찾지 못했다"
+    assert set(data) <= claimed, f"Pod와 수명이 같은 볼륨에 있는 데이터 경로: {set(data) - claimed}"
