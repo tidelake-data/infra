@@ -29,6 +29,7 @@ STREAMING_JOBS=false ./scripts/up.sh   # 스트리밍 잡 셋을 빼고 띄운�
 ./scripts/down.sh                  # 클러스터와 데이터를 모두 지운다
 ./scripts/status.sh                # Application과 Pod 상태를 출력한다
 uv run pytest                      # 정적 테스트(차트를 내려받는다)
+uv run pytest -m restart           # 떠 있는 클러스터의 노드를 재시작해 회복을 본다(손으로만, 약 20분)
 uv run pytest -m cluster           # 클러스터 테스트(up.sh로 띄우고 접속 정보를 환경변수로 올린 뒤)
 uv run mypy && ruff check . && ruff format --check . && shellcheck scripts/*.sh
 python3 .claude/harness/check.py   # 하네스 배포 파일이 고쳐지지 않았는지
