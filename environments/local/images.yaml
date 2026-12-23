@@ -2,4 +2,4 @@
 # 새 클러스터에서는 scripts/images.sh가 이 커밋의 이미지를 빌드해 저장소에 올린다.
 images:
   # tidelake-data/streaming
-  streaming: 4925d39809c52767ba0e79240a92c87f7aa5295a
+  streaming: 60236834bbd0044d551e8c361c07ceb1de963ff0
