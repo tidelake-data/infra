@@ -7,7 +7,7 @@
 
 | 경로 | 내용 |
 | --- | --- |
-| `kind/cluster.yaml` | 로컬 클러스터의 노드와 호스트 포트(9094 Kafka, 8081 스키마 레지스트리, 8333 S3, 8181 카탈로그, 8443 ClickHouse, 8444 이미지 저장소, 8445 Argo CD) |
+| `kind/cluster.yaml` | 로컬 클러스터의 노드와 호스트 포트(9094 Kafka, 8081 스키마 레지스트리, 8333 S3, 8181 카탈로그, 8443 ClickHouse, 8444 이미지 저장소, 8445 Argo CD, 8446 Grafana) |
 | `argocd/root/` | 루트 Application 하나. 기본으로 `main`을 따라가고, `up.sh`에 `REVISION`을 주면 그 커밋이나 브랜치에 고정한다 |
 | `argocd/local/` | 구성 요소별 Application과 반영 순서(sync wave) |
 | `platform/<구성 요소>/` | 기성 시스템의 선언(Kafka, 토픽, 사용자, 인증서, ClickHouse와 그 계정 등) |
@@ -30,6 +30,7 @@ STREAMING_JOBS=false ./scripts/up.sh   # 스트리밍 잡 셋을 빼고 띄운�
 ./scripts/status.sh                # Application과 Pod 상태를 출력한다
 uv run pytest                      # 정적 테스트(차트를 내려받는다)
 uv run pytest -m restart           # 떠 있는 클러스터의 노드를 재시작해 회복을 본다(손으로만, 약 20분)
+uv run pytest -m disrupt           # 잡과 수집기의 Pod를 지워 경보와 지표 보존을 본다(손으로만, 약 10분)
 uv run pytest -m cluster           # 클러스터 테스트(up.sh로 띄우고 접속 정보를 환경변수로 올린 뒤)
 uv run mypy && ruff check . && ruff format --check . && shellcheck scripts/*.sh
 python3 .claude/harness/check.py   # 하네스 배포 파일이 고쳐지지 않았는지

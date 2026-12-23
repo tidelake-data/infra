@@ -6,6 +6,8 @@ images:
   streaming: ""                # streaming 레포의 커밋 해시(40자). images.yaml에서 준다
 jar: ""                        # 이미지 안의 잡 jar 경로
 parallelism: 1
+metrics:
+  port: 9249                   # 잡이 지표를 내는 포트(Prometheus 형식)
 state:
   bucket: flink-state          # 체크포인트, 세이브포인트, 고가용성 상태를 두는 버킷
 s3:
@@ -22,3 +24,5 @@ taskManager:
   replicas: 1
   resources: {}
 truststoreResources: {}
+# 잡이 스스로 돌아오지 못할 때만 쓴다. {from: s3://.../chk-<번호>, nonce: <올릴 번호>}
+redeploy: {}

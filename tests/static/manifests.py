@@ -30,6 +30,7 @@ LONG_RUNNING = {
     "Cluster",
     "ClickHouseInstallation",
     "FlinkDeployment",
+    "Prometheus",
 }
 POD_TEMPLATE_KINDS = {"Deployment", "StatefulSet", "DaemonSet", "Job"}
 MEMORY_UNITS = {
@@ -218,6 +219,9 @@ def _strimzi_containers(doc: Doc) -> list[Container]:
         if operator in {"topicOperator", "userOperator"}:
             resources = (settings or {}).get("resources") or {}
             found.append(Container(f"{kind}/{name}", operator, None, resources, 1, True))
+    if "kafkaExporter" in spec:
+        resources = (spec["kafkaExporter"] or {}).get("resources") or {}
+        found.append(Container(f"{kind}/{name}", "kafkaExporter", None, resources, 1, True))
     return found
 
 
@@ -273,6 +277,43 @@ def _clickhouse_containers(doc: Doc) -> list[Container]:
     ]
 
 
+def _prometheus_containers(doc: Doc, reloader: Doc) -> list[Container]:
+    """Prometheus Operator가 만드는 수집기와, 그 옆에서 설정을 다시 읽히는 컨테이너.
+
+    옆 컨테이너의 자원은 오퍼레이터의 실행 인자(--config-reloader-*)로 정해진다.
+    """
+    spec = doc["spec"]
+    owner = f"Prometheus/{doc['metadata']['name']}"
+    replicas = int(spec.get("replicas", 1))
+    return [
+        Container(
+            owner, "prometheus", spec.get("image"), spec.get("resources") or {}, replicas, True
+        ),
+        Container(owner, "config-reloader", None, reloader, replicas, True),
+    ]
+
+
+def config_reloader_resources(docs: tuple[Doc, ...] | list[Doc]) -> Doc:
+    """Prometheus Operator의 실행 인자에서 config-reloader의 자원 설정을 읽는다."""
+    flags = {
+        "--config-reloader-cpu-request": ("requests", "cpu"),
+        "--config-reloader-memory-request": ("requests", "memory"),
+        "--config-reloader-cpu-limit": ("limits", "cpu"),
+        "--config-reloader-memory-limit": ("limits", "memory"),
+    }
+    found: Doc = {}
+    for doc in docs:
+        if doc.get("kind") != "Deployment":
+            continue
+        for container in doc["spec"]["template"]["spec"].get("containers", []):
+            for arg in container.get("args") or []:
+                flag, _, value = str(arg).partition("=")
+                if flag in flags:
+                    group, resource = flags[flag]
+                    found.setdefault(group, {})[resource] = value
+    return found
+
+
 def containers(docs: tuple[Doc, ...] | list[Doc]) -> list[Container]:
     """선언에서 컨테이너를 모두 뽑는다."""
     found: list[Container] = []
@@ -295,4 +336,6 @@ def containers(docs: tuple[Doc, ...] | list[Doc]) -> list[Container]:
             found.append(_postgres_container(doc))
         elif kind == "ClickHouseInstallation":
             found += _clickhouse_containers(doc)
+        elif kind == "Prometheus":
+            found += _prometheus_containers(doc, config_reloader_resources(docs))
     return found

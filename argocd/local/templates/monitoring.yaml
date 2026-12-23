@@ -1,0 +1,43 @@
+# 지표 수집기(Prometheus)와 조회 화면(Grafana). 오퍼레이터가 수집 선언의 CRD를 함께 설치한다.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: monitoring
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring
+  sources:
+    - repoURL: https://prometheus-community.github.io/helm-charts
+      chart: kube-prometheus-stack
+      targetRevision: 96.9.4
+      helm:
+        valueFiles:
+          - $values/environments/local/monitoring.values.yaml
+    {{- include "local-apps.valuesRef" . | nindent 4 }}
+  {{- include "local-apps.common" . | nindent 2 }}
+---
+# 수집 대상, 경보 규칙, 대시보드. CRD가 있어야 해서 수집기 다음에 반영한다.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: monitoring-config
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "4"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring
+  source:
+    repoURL: {{ .Values.repoURL }}
+    targetRevision: {{ .Values.revision | quote }}
+    path: platform/monitoring
+  {{- include "local-apps.common" . | nindent 2 }}

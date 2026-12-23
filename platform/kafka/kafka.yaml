@@ -19,8 +19,8 @@ spec:
         deleteClaim: true
   resources:
     requests: {cpu: 250m, memory: 1Gi}
-    # 힙 1g에 최대 사용량이 554Mi였다.
-    limits: {cpu: 700m, memory: 1536Mi}
+    # 힙 1g에 최대 사용량이 554Mi였다. 힙을 다 써도 힙 밖 몫(약 200Mi)까지 1280Mi 안에 든다.
+    limits: {cpu: 700m, memory: 1280Mi}
   jvmOptions:
     "-Xms": 1g
     "-Xmx": 1g
@@ -100,3 +100,10 @@ spec:
       jvmOptions:
         "-Xms": 128m
         "-Xmx": 128m
+  # 컨슈머 그룹의 밀린 건수와 토픽의 오프셋을 지표로 낸다(OBS-R3). 수집 선언은 platform/monitoring에 있다.
+  kafkaExporter:
+    groupRegex: "streaming-.*"
+    topicRegex: "commerce\\..*"
+    resources:
+      requests: {cpu: 20m, memory: 64Mi}
+      limits: {cpu: 100m, memory: 128Mi}

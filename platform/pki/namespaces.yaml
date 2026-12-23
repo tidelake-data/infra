@@ -32,3 +32,9 @@ apiVersion: v1
 kind: Namespace
 metadata:
   name: registry
+---
+# 지표 수집기와 조회 화면
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: monitoring
