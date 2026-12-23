@@ -4,6 +4,7 @@
 테스트가 보는 것과 클러스터에 반영되는 것이 같은 선언에서 나온다.
 """
 
+import fnmatch
 import functools
 import subprocess
 import tempfile
@@ -156,7 +157,14 @@ def render_application(app: Doc) -> list[Doc]:
                 if (path / "Chart.yaml").is_file():
                     docs += _load(_helm(common[0], str(path), *common[1:]))
                 else:
+                    # Argo CD의 directory.include와 exclude(파일 이름 무늬 하나)를 따른다.
+                    directory = source.get("directory", {})
+                    include, exclude = directory.get("include"), directory.get("exclude")
                     for file in sorted(path.rglob("*.yaml")):
+                        if include and not fnmatch.fnmatch(file.name, include):
+                            continue
+                        if exclude and fnmatch.fnmatch(file.name, exclude):
+                            continue
                         docs += _load(file.read_text(encoding="utf-8"))
     return docs
 

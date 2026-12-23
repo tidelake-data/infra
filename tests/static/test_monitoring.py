@@ -30,6 +30,14 @@ def config() -> list[Doc]:
     return manifests.render_application(application("monitoring-config"))
 
 
+def dashboards() -> list[Doc]:
+    return manifests.render_application(application("monitoring-dashboards"))
+
+
+def wave(name: str) -> int:
+    return int(application(name)["metadata"]["annotations"]["argocd.argoproj.io/sync-wave"])
+
+
 def named(docs: list[Doc], kind: str, name: str) -> Doc:
     found = [d for d in docs if d.get("kind") == kind and d["metadata"]["name"] == name]
     assert found, f"{kind}/{name}이 없다"
@@ -144,7 +152,7 @@ def test_obs_r5_screen_is_reachable_from_the_host_over_tls_with_login_only() -> 
 
 def test_obs_r6_dashboards_come_from_git_and_cannot_be_saved_from_the_screen() -> None:
     """[OBS-R6] 대시보드 두 장은 선언에서 오고, 화면에서 고친 것은 저장되지 않는다."""
-    boards = named(config(), "ConfigMap", "grafana-dashboards")["data"]
+    boards = named(dashboards(), "ConfigMap", "grafana-dashboards")["data"]
     parsed = {name: json.loads(text) for name, text in boards.items()}
     settings = named(stack(), "ConfigMap", "monitoring-grafana")["data"]
     providers = yaml.safe_load(settings["dashboardproviders.yaml"])["providers"]
@@ -196,3 +204,27 @@ def test_obs_r8_metrics_are_kept_for_two_days_on_a_persistent_volume() -> None:
     assert prometheus["retention"] == "2d"
     claim = prometheus["storage"]["volumeClaimTemplate"]["spec"]
     assert claim["resources"]["requests"]["storage"]
+
+
+def test_obs_r6_dashboards_are_applied_no_later_than_the_screen_that_mounts_them() -> None:
+    """[OBS-R6] 화면의 Pod가 붙이는 대시보드 ConfigMap은 화면보다 늦은 순서에 있지 않다.
+
+    늦으면 새 클러스터에서 화면이 뜨지 못해 반영이 다음 순서로 넘어가지 않는다(2026-12-24).
+    """
+    deployment = named(stack(), "Deployment", "monitoring-grafana")
+    mounted = {
+        v["configMap"]["name"]
+        for v in deployment["spec"]["template"]["spec"]["volumes"]
+        if "configMap" in v
+    }
+    owners = {
+        doc["metadata"]["name"]: name
+        for name in ("monitoring", "monitoring-dashboards", "monitoring-config")
+        for doc in of_kind(manifests.render_application(application(name)), "ConfigMap")
+    }
+
+    assert "grafana-dashboards" in mounted
+    for config_map in mounted:
+        assert config_map in owners, config_map
+        assert wave(owners[config_map]) <= wave("monitoring"), config_map
+    assert not of_kind(config(), "ConfigMap")
