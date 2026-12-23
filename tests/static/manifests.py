@@ -58,12 +58,29 @@ class Container:
         value = self.resources.get("limits", {}).get("memory")
         return None if value is None else parse_memory(str(value))
 
+    @property
+    def cpu_limit_millis(self) -> int | None:
+        value = self.resources.get("limits", {}).get("cpu")
+        return None if value is None else parse_cpu(str(value))
+
+    @property
+    def cpu_request_millis(self) -> int | None:
+        value = self.resources.get("requests", {}).get("cpu")
+        return None if value is None else parse_cpu(str(value))
+
 
 def parse_memory(value: str) -> int:
     for unit, factor in MEMORY_UNITS.items():
         if value.endswith(unit):
             return int(float(value[: -len(unit)]) * factor)
     return int(value)
+
+
+def parse_cpu(value: str) -> int:
+    """CPU 값(`500m`, `2`, `0.5`)을 밀리코어로 바꾼다."""
+    if value.endswith("m"):
+        return int(value[:-1])
+    return round(float(value) * 1000)
 
 
 def _helm(*args: str) -> str:

@@ -93,7 +93,7 @@ spec:
               image: clickhouse/clickhouse-server:26.8.67.13
               resources:
                 requests: {cpu: 250m, memory: 1Gi}
-                limits: {cpu: "2", memory: 1536Mi}
+                limits: {cpu: 750m, memory: 1536Mi}
     volumeClaimTemplates:
       - name: data
         spec:

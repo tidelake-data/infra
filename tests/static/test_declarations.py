@@ -16,6 +16,9 @@ from tests.static.manifests import ROOT
 
 # 전부 띄우고 e2e를 돌려 잰 최대 사용량으로 상한을 낮춘 뒤의 합에 맞춘 한도다(메인 레포 변경 007).
 MEMORY_BUDGET_BYTES = 21 * 2**30
+# Docker에 준 CPU(10코어)와 같다. 상한의 합이 이보다 크면 노드가 다시 시작될 때 Pod가 한꺼번에
+# 뜨면서 CPU가 포화되고, API 서버가 느려져 컨트롤러들이 재시작을 반복한다(메인 레포 변경 010).
+CPU_BUDGET_MILLIS = 10_000
 # 스크립트가 직접 적용해도 되는 것(INFRA-R10). 그 밖의 구성 요소는 Argo CD가 반영한다.
 ALLOWED_DIRECT_APPLY = {
     "helm upgrade --install argocd",
@@ -99,6 +102,35 @@ def test_infra_r8_memory_limits_fit_the_local_budget() -> None:
     total = sum((c.memory_limit_bytes or 0) * c.replicas for c in running)
 
     assert total <= MEMORY_BUDGET_BYTES, f"합계 {total / 2**30:.2f}GiB"
+
+
+def test_infra_r8_every_long_running_container_declares_a_cpu_limit() -> None:
+    """[INFRA-R8] 계속 떠 있는 컨테이너에는 전부 CPU 상한이 있다."""
+    running = [c for c in manifests.containers(manifests.rendered()) if c.long_running]
+
+    missing = [f"{c.owner}:{c.name}" for c in running if c.cpu_limit_millis is None]
+
+    assert missing == []
+
+
+def test_infra_r8_cpu_limits_fit_the_local_budget() -> None:
+    """[INFRA-R8] 계속 떠 있는 컨테이너의 CPU 상한 합이 한도(10코어) 이하다."""
+    running = [c for c in manifests.containers(manifests.rendered()) if c.long_running]
+
+    total = sum((c.cpu_limit_millis or 0) * c.replicas for c in running)
+
+    assert total <= CPU_BUDGET_MILLIS, f"합계 {total / 1000:.2f}코어"
+
+
+def test_infra_r8_cpu_request_does_not_exceed_the_limit() -> None:
+    """[INFRA-R8] CPU 요청이 상한보다 큰 컨테이너는 없다(있으면 Pod가 만들어지지 않는다)."""
+    over = [
+        f"{c.owner}:{c.name}"
+        for c in manifests.containers(manifests.rendered())
+        if c.cpu_limit_millis is not None and (c.cpu_request_millis or 0) > c.cpu_limit_millis
+    ]
+
+    assert over == []
 
 
 def test_infra_r9_images_are_pinned() -> None:

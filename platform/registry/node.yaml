@@ -73,7 +73,7 @@ spec:
             tcpSocket: {port: 8444}
           resources:
             requests: {cpu: 10m, memory: 16Mi}
-            limits: {cpu: 500m, memory: 64Mi}
+            limits: {cpu: 50m, memory: 64Mi}
       volumes:
         - name: certs-d
           hostPath:

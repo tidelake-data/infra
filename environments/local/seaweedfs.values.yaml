@@ -13,7 +13,7 @@ master:
   logs: {type: emptyDir}
   resources:
     requests: {cpu: 50m, memory: 64Mi}
-    limits: {cpu: 500m, memory: 128Mi}
+    limits: {cpu: 150m, memory: 128Mi}
 volume:
   replicas: 1
   dataDirs:
@@ -24,7 +24,7 @@ volume:
       maxVolumes: 100
   resources:
     requests: {cpu: 50m, memory: 128Mi}
-    limits: {cpu: "1", memory: 384Mi}
+    limits: {cpu: 150m, memory: 384Mi}
 filer:
   replicas: 1
   defaultReplicaPlacement: "000"
@@ -32,7 +32,7 @@ filer:
   logs: {type: emptyDir}
   resources:
     requests: {cpu: 50m, memory: 128Mi}
-    limits: {cpu: "1", memory: 384Mi}
+    limits: {cpu: 150m, memory: 384Mi}
 s3:
   enabled: true
   port: 8333
@@ -75,4 +75,4 @@ s3:
       http: 32333
   resources:
     requests: {cpu: 50m, memory: 96Mi}
-    limits: {cpu: "1", memory: 256Mi}
+    limits: {cpu: 150m, memory: 256Mi}

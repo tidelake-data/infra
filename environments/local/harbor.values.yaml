@@ -32,11 +32,11 @@ caBundleSecretName: registry-db-ca
 nginx:
   resources:
     requests: {cpu: 20m, memory: 32Mi}
-    limits: {cpu: 500m, memory: 128Mi}
+    limits: {cpu: 100m, memory: 128Mi}
 portal:
   resources:
     requests: {cpu: 10m, memory: 32Mi}
-    limits: {cpu: 200m, memory: 128Mi}
+    limits: {cpu: 50m, memory: 128Mi}
 core:
   existingSecret: harbor-secrets
   existingXsrfSecret: harbor-secrets
@@ -46,14 +46,14 @@ core:
     - {name: PGSSLROOTCERT, value: /harbor_cust_cert/custom-ca.crt}
   resources:
     requests: {cpu: 50m, memory: 128Mi}
-    limits: {cpu: "1", memory: 256Mi}
+    limits: {cpu: 250m, memory: 256Mi}
 jobservice:
   existingSecret: harbor-secrets
   extraEnvVars:
     - {name: PGSSLROOTCERT, value: /harbor_cust_cert/custom-ca.crt}
   resources:
     requests: {cpu: 20m, memory: 64Mi}
-    limits: {cpu: 500m, memory: 128Mi}
+    limits: {cpu: 150m, memory: 128Mi}
 registry:
   existingSecret: harbor-secrets
   credentials:
@@ -61,11 +61,11 @@ registry:
   registry:
     resources:
       requests: {cpu: 50m, memory: 64Mi}
-      limits: {cpu: "1", memory: 512Mi}
+      limits: {cpu: 200m, memory: 512Mi}
   controller:
     resources:
       requests: {cpu: 10m, memory: 32Mi}
-      limits: {cpu: 200m, memory: 128Mi}
+      limits: {cpu: 50m, memory: 128Mi}
 trivy:
   # 취약점 검사는 범위 밖이다(메인 레포 변경 007).
   enabled: false
@@ -82,4 +82,4 @@ redis:
   internal:
     resources:
       requests: {cpu: 20m, memory: 32Mi}
-      limits: {cpu: 500m, memory: 64Mi}
+      limits: {cpu: 100m, memory: 64Mi}
