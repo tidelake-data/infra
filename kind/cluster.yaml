@@ -1,4 +1,4 @@
-# 로컬 클러스터. 노드 하나에 호스트 포트 일곱을 연결한다.
+# 로컬 클러스터. 노드 하나에 호스트 포트 여덟을 연결한다.
 # 호스트 포트는 구성 요소의 NodePort로 이어진다. 번호를 바꾸면 environments/local/의 values도 함께 바꾼다.
 kind: Cluster
 apiVersion: kind.x-k8s.io/v1alpha4
@@ -35,4 +35,8 @@ nodes:
       # Argo CD의 화면과 API(HTTPS)
       - containerPort: 32445
         hostPort: 8445
+        listenAddress: "127.0.0.1"
+      # 지표 조회 화면(Grafana, HTTPS)
+      - containerPort: 32446
+        hostPort: 8446
         listenAddress: "127.0.0.1"

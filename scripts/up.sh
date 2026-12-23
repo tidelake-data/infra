@@ -139,7 +139,7 @@ schema_registry_ready() {
 }
 
 namespaces_exist() {
-  kubectl get namespace kafka storage catalog flink clickhouse registry >/dev/null 2>&1
+  kubectl get namespace kafka storage catalog flink clickhouse registry monitoring >/dev/null 2>&1
 }
 
 wait_for() {
@@ -198,6 +198,8 @@ write_connection_info() {
     echo "CLICKHOUSE_E2E_PASSWORD=$(read_secret clickhouse clickhouse-users e2e-password)"
     echo "ARGOCD_URL=https://localhost:8445"
     echo "ARGOCD_ADMIN_PASSWORD=$(read_secret argocd argocd-initial-admin-secret password)"
+    echo "GRAFANA_URL=https://localhost:8446"
+    echo "GRAFANA_ADMIN_PASSWORD=$(read_secret monitoring grafana-admin password)"
     echo "IMAGE_REGISTRY_URL=https://localhost:8444"
     echo "IMAGE_REGISTRY_ADMIN_PASSWORD=$(read_secret registry harbor-secrets HARBOR_ADMIN_PASSWORD)"
     # 로봇 계정의 이름에는 $가 있다. 셸이 변수로 풀지 않게 작은따옴표로 감싼다.
@@ -216,7 +218,7 @@ install_argocd
 apply_root
 DEADLINE=$(($(date +%s) + UP_TIMEOUT))
 # 네임스페이스는 Argo CD가 만든다. 생긴 뒤에 그 안에 로컬 Secret을 넣는다.
-wait_for "네임스페이스 kafka, storage, catalog, flink, clickhouse, registry" namespaces_exist
+wait_for "네임스페이스 kafka, storage, catalog, flink, clickhouse, registry, monitoring" namespaces_exist
 "$REPO_ROOT/scripts/secrets.sh"
 # 생산자는 스키마를 등록하지 않으므로 띄울 때 계약의 스키마를 넣어 둔다(INGEST-R7).
 # bronze 잡이 격리 토픽의 스키마를 읽으므로 잡을 기다리기 전에 넣는다(INFRA-R23).

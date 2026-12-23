@@ -19,6 +19,9 @@ spec:
     # 실패로 끝난 잡을 오퍼레이터가 다시 띄운다. 새 클러스터에서는 카탈로그나 앞 단계가 늦게 준비되어
     # 첫 시도가 실패할 수 있고, 실패 상태에 머물면 선언을 바꾸기 전에는 다시 뜨지 않는다(INFRA-R23).
     kubernetes.operator.job.restart.failed: "true"
+    # 잡의 지표를 Prometheus 형식으로 낸다(OBS-R2). 플러그인은 Flink 배포판에 들어 있다.
+    metrics.reporter.prom.factory.class: org.apache.flink.metrics.prometheus.PrometheusReporterFactory
+    metrics.reporter.prom.port: {{ .Values.metrics.port | quote }}
     s3.endpoint: {{ required "s3.endpoint를 지정한다" .Values.s3.endpoint }}
     s3.path-style-access: "true"
     # 신뢰할 CA를 더한 저장소를 쓴다. 전체 JVM 옵션(env.java.opts.all)은 Flink의 기본값이 있어 건드리지 않는다.
@@ -51,6 +54,9 @@ spec:
       containers:
         # 오퍼레이터가 이 이름의 컨테이너에 Flink를 띄운다. 이름을 바꾸지 않는다.
         - name: flink-main-container
+          ports:
+            # 수집 선언(platform/monitoring)이 이 이름의 포트를 찾는다.
+            - {name: metrics, containerPort: {{ .Values.metrics.port }}}
           env:
             {{- range $name, $value := .Values.env }}
             - {name: {{ $name }}, value: {{ $value | quote }}}

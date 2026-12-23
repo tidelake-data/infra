@@ -263,3 +263,24 @@ spec:
     name: local-ca
     kind: ClusterIssuer
     group: cert-manager.io
+---
+# 지표 조회 화면(Grafana). 호스트에서 localhost:8446으로 붙는다(OBS-R5).
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: grafana-tls
+  namespace: monitoring
+spec:
+  secretName: grafana-tls
+  dnsNames:
+    - localhost
+    - monitoring-grafana
+    - monitoring-grafana.monitoring
+    - monitoring-grafana.monitoring.svc
+    - monitoring-grafana.monitoring.svc.cluster.local
+  ipAddresses:
+    - 127.0.0.1
+  issuerRef:
+    name: local-ca
+    kind: ClusterIssuer
+    group: cert-manager.io

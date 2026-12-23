@@ -63,13 +63,15 @@ def test_containers_reads_strimzi_resources() -> None:
             "entityOperator": {
                 "topicOperator": {"resources": {"limits": {"memory": "256Mi"}}},
                 "userOperator": {},
-            }
+            },
+            "kafkaExporter": {"resources": {"limits": {"memory": "128Mi"}}},
         },
     }
 
     found = manifests.containers([pool, kafka])
 
     by_name = {c.name: c for c in found}
+    assert by_name["kafkaExporter"].memory_limit_bytes == 128 * 2**20
     assert by_name["kafka"].replicas == 2
     assert by_name["kafka"].image is None
     assert by_name["topicOperator"].memory_limit_bytes == 256 * 2**20
@@ -153,3 +155,38 @@ def test_containers_reads_flink_deployments() -> None:
     assert by_name["taskManager"].long_running
     assert not by_name["truststore"].long_running
     assert by_name["truststore"].resources == {"limits": {"memory": "64Mi"}}
+
+
+def test_containers_reads_prometheus_with_its_config_reloader() -> None:
+    operator = {
+        "kind": "Deployment",
+        "metadata": {"name": "operator"},
+        "spec": {
+            "template": {
+                "spec": {
+                    "containers": [
+                        {
+                            "name": "operator",
+                            "args": [
+                                "--config-reloader-cpu-limit=50m",
+                                "--config-reloader-memory-limit=64Mi",
+                            ],
+                        }
+                    ]
+                }
+            }
+        },
+    }
+    prometheus = {
+        "kind": "Prometheus",
+        "metadata": {"name": "main"},
+        "spec": {"image": "prom:v1", "resources": {"limits": {"cpu": "400m", "memory": "1Gi"}}},
+    }
+
+    found = manifests.containers([operator, prometheus])
+
+    by_name = {c.name: c for c in found if c.owner == "Prometheus/main"}
+    assert by_name["prometheus"].memory_limit_bytes == 2**30
+    assert by_name["config-reloader"].cpu_limit_millis == 50
+    assert by_name["config-reloader"].memory_limit_bytes == 64 * 2**20
+    assert all(c.long_running for c in by_name.values())

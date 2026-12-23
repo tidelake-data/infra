@@ -243,6 +243,19 @@ harbor_robots() {
     "--from-file=.dockerconfigjson=$WORK_DIR/registry-pull.json"
 }
 
+grafana_admin() {
+  # 지표 조회 화면(Grafana)의 관리자 계정. 차트의 기본 비밀번호를 쓰지 않는다.
+  if exists monitoring grafana-admin; then
+    log "monitoring/grafana-admin: 이미 있다"
+    return
+  fi
+  printf '%s' "$(random 24)" >"$WORK_DIR/grafana-admin"
+  report "monitoring/grafana-admin" \
+    kubectl create secret generic grafana-admin --namespace monitoring \
+    --from-literal=username=admin \
+    "--from-file=password=$WORK_DIR/grafana-admin"
+}
+
 schema_registry_auth
 seaweedfs_s3_config
 polaris_credentials
@@ -251,3 +264,4 @@ kafka_user_streaming
 clickhouse_credentials
 harbor_secrets
 harbor_robots
+grafana_admin

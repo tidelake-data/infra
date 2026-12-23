@@ -35,6 +35,8 @@ class Connection:
     image_registry_admin_password: str
     image_registry_push: tuple[str, str]
     image_registry_pull: tuple[str, str]
+    grafana_url: str
+    grafana_admin_password: str
 
 
 @pytest.fixture(scope="session")
@@ -64,6 +66,8 @@ def connection() -> Connection:
         image_registry_admin_password=env["IMAGE_REGISTRY_ADMIN_PASSWORD"],
         image_registry_push=(env["IMAGE_REGISTRY_PUSH_USER"], env["IMAGE_REGISTRY_PUSH_PASSWORD"]),
         image_registry_pull=(env["IMAGE_REGISTRY_PULL_USER"], env["IMAGE_REGISTRY_PULL_PASSWORD"]),
+        grafana_url=env["GRAFANA_URL"],
+        grafana_admin_password=env["GRAFANA_ADMIN_PASSWORD"],
     )
 
 

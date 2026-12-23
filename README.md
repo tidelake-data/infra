@@ -48,6 +48,7 @@ STREAMING_JOBS=false ./scripts/up.sh     # 스트리밍 잡 셋을 빼고 띄운
 | ClickHouse | `https://localhost:8443` |
 | 이미지 저장소 | `https://localhost:8444` |
 | Argo CD 화면 | `https://localhost:8445` |
+| 지표 조회 화면(Grafana) | `https://localhost:8446` |
 
 ## 구조
 

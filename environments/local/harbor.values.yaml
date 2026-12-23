@@ -30,13 +30,15 @@ internalTLS:
 # DB 서버 인증서를 발급한 CA(CloudNativePG가 만든다).
 caBundleSecretName: registry-db-ca
 nginx:
+  # 2026-12-23에 잰 최대 사용량은 27Mi였다.
   resources:
     requests: {cpu: 20m, memory: 32Mi}
-    limits: {cpu: 100m, memory: 128Mi}
+    limits: {cpu: 100m, memory: 64Mi}
 portal:
+  # 2026-12-23에 잰 최대 사용량은 12Mi였다.
   resources:
     requests: {cpu: 10m, memory: 32Mi}
-    limits: {cpu: 50m, memory: 128Mi}
+    limits: {cpu: 50m, memory: 64Mi}
 core:
   existingSecret: harbor-secrets
   existingXsrfSecret: harbor-secrets
@@ -44,9 +46,10 @@ core:
   secretName: harbor-token
   extraEnvVars:
     - {name: PGSSLROOTCERT, value: /harbor_cust_cert/custom-ca.crt}
+  # 2026-12-23에 잰 최대 사용량은 111Mi였다.
   resources:
     requests: {cpu: 50m, memory: 128Mi}
-    limits: {cpu: 200m, memory: 256Mi}
+    limits: {cpu: 200m, memory: 192Mi}
 jobservice:
   existingSecret: harbor-secrets
   extraEnvVars:
@@ -59,9 +62,10 @@ registry:
   credentials:
     existingSecret: harbor-secrets
   registry:
+    # 2026-12-23에 잰 최대 사용량은 38Mi였다. 이미지를 올릴 때를 위해 여유를 둔다.
     resources:
       requests: {cpu: 50m, memory: 64Mi}
-      limits: {cpu: 200m, memory: 512Mi}
+      limits: {cpu: 200m, memory: 256Mi}
   controller:
     resources:
       requests: {cpu: 10m, memory: 32Mi}
