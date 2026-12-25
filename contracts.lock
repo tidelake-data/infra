@@ -1,4 +1,4 @@
 # 이 레포가 맞추는 contracts의 버전. 정적 테스트가 이 커밋의 토픽 정의와 KafkaTopic 선언을 비교한다(INFRA-R4).
 # contracts가 바뀌어 토픽을 추가하거나 없앨 때 여기와 platform/kafka/의 선언을 함께 고친다.
-version = "0.4.0"
-commit = "fe70fcbf738528f69ad2093760395fe2fe56e1dd"
+version = "0.5.0"
+commit = "062d038d2a2b758457bc0d009a7d0b06bcec21ab"

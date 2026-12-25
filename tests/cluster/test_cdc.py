@@ -10,18 +10,42 @@ import httpx
 import psycopg
 import pytest
 from confluent_kafka import OFFSET_BEGINNING, Consumer, TopicPartition
+from psycopg import sql
 
 from tests.cluster.conftest import Connection, run
 from tests.cluster.test_kafka import streaming
 
 pytestmark = pytest.mark.cluster
 
-TOPIC = "commerce.cdc.products.v1"
-SUBJECT = f"{TOPIC}-value"
 SEEDS = {f"seed-{number:06d}" for number in range(1, 101)}
 PARTITIONS = 3
 WAIT_SECONDS = 60
-REMOVE = "DELETE FROM public.products WHERE product_id = %s"
+# 원천 테이블과 기본 키, 그리고 키만 넘기면 한 행을 넣는 문장. 세 테이블 모두 status 컬럼이 있다.
+KEYS = {"products": "product_id", "customers": "customer_id", "orders": "order_id"}
+TABLES = tuple(KEYS)
+INSERTS = {
+    "products": "INSERT INTO public.products VALUES (%s, 'n', 'c', 1, 'ON_SALE', now())",
+    "customers": "INSERT INTO public.customers VALUES (%s, 'BASIC', 'seoul', 'ACTIVE', now())",
+    "orders": "INSERT INTO public.orders VALUES (%s, 'c', 'p', 1, 1, 'CREATED', now(), now())",
+}
+each_table = pytest.mark.parametrize("table", TABLES)
+
+
+def topic(table: str) -> str:
+    return f"commerce.cdc.{table}.v1"
+
+
+def touch(table: str) -> sql.Composed:
+    """그 키의 행의 상태를 바꾸는 문장."""
+    return sql.SQL("UPDATE public.{} SET status = %s WHERE {} = %s").format(
+        sql.Identifier(table), sql.Identifier(KEYS[table])
+    )
+
+
+def remove(table: str) -> sql.Composed:
+    return sql.SQL("DELETE FROM public.{} WHERE {} = %s").format(
+        sql.Identifier(table), sql.Identifier(KEYS[table])
+    )
 
 
 def connect(connection: Connection, role: str, **overrides: Any) -> psycopg.Connection[Any]:
@@ -46,8 +70,10 @@ def loadgen_db(connection: Connection) -> Iterator[psycopg.Connection[Any]]:
         yield db
 
 
-def read_keys(connection: Connection, wanted: str | None = None) -> list[tuple[str, int, int]]:
-    """토픽을 처음부터 끝까지 읽어 (키, 파티션, 오프셋)을 돌려준다. wanted를 주면 그 키만 모은다."""
+def read_keys(
+    connection: Connection, table: str, wanted: str | None = None
+) -> list[tuple[str, int, int]]:
+    """테이블의 토픽을 끝까지 읽어 (키, 파티션, 오프셋)을 돌려준다. wanted를 주면 그 키만 모은다."""
     consumer = Consumer(
         {
             **streaming(connection),
@@ -59,7 +85,7 @@ def read_keys(connection: Connection, wanted: str | None = None) -> list[tuple[s
     )
     found: list[tuple[str, int, int]] = []
     try:
-        partitions = [TopicPartition(TOPIC, p, OFFSET_BEGINNING) for p in range(PARTITIONS)]
+        partitions = [TopicPartition(topic(table), p, OFFSET_BEGINNING) for p in range(PARTITIONS)]
         ends = {p.partition: consumer.get_watermark_offsets(p, timeout=10)[1] for p in partitions}
         consumer.assign(partitions)
         positions = dict.fromkeys(ends, 0)
@@ -101,30 +127,38 @@ def test_cdc_r1_server_certificate_is_issued_by_the_local_ca(connection: Connect
         assert encrypted.fetchone() == (True,)
 
 
-def test_cdc_r2_e2e_reads_but_cannot_write(connection: Connection) -> None:
-    """[CDC-R2] e2e 계정은 products를 읽기만 한다."""
+@each_table
+def test_cdc_r2_e2e_reads_but_cannot_write(connection: Connection, table: str) -> None:
+    """[CDC-R2] e2e 계정은 원천 테이블을 읽기만 한다. 넣기와 지우기는 권한 오류다."""
+    count = sql.SQL("SELECT count(*) FROM public.{}").format(sql.Identifier(table))
     with connect(connection, "e2e") as db:
-        assert db.execute("SELECT count(*) FROM public.products").fetchone() is not None
+        assert db.execute(count).fetchone() is not None
         with pytest.raises(psycopg.errors.InsufficientPrivilege):
-            db.execute(REMOVE, ("no-such-product",))
+            db.execute(INSERTS[table], (f"not-allowed-{uuid.uuid4().hex[:8]}",))
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            db.execute(remove(table), ("no-such-row",))
 
 
 def test_cdc_r2_loadgen_cannot_create_tables(loadgen_db: psycopg.Connection[Any]) -> None:
-    """[CDC-R2] loadgen 계정은 products 밖의 테이블을 만들지 못한다."""
+    """[CDC-R2] loadgen 계정은 원천 테이블 셋 밖의 테이블을 만들지 못한다."""
     with pytest.raises(psycopg.errors.InsufficientPrivilege):
         loadgen_db.execute("CREATE TABLE public.not_allowed (id int)")
 
 
-def test_cdc_r2_connector_account_cannot_write(connection: Connection) -> None:
-    """[CDC-R2] 커넥터 계정은 products에 쓰지 못한다."""
-    with connect(connection, "debezium") as db, pytest.raises(psycopg.errors.InsufficientPrivilege):
-        db.execute(REMOVE, ("no-such-product",))
+@each_table
+def test_cdc_r2_connector_account_cannot_write(connection: Connection, table: str) -> None:
+    """[CDC-R2] 커넥터 계정은 원천 테이블에 쓰지 못한다."""
+    with connect(connection, "debezium") as db:
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            db.execute(INSERTS[table], (f"not-allowed-{uuid.uuid4().hex[:8]}",))
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            db.execute(remove(table), ("no-such-row",))
 
 
 @pytest.mark.jobs
 def test_cdc_r4_connector_is_running() -> None:
     """[CDC-R4] 선언한 커넥터와 그 태스크가 실행 상태다."""
-    target = ("--namespace", "kafka", "kafkaconnector", "products")
+    target = ("--namespace", "kafka", "kafkaconnector", "commerce")
     status = json.loads(
         run("kubectl", "get", *target, "--output", "jsonpath={.status.connectorStatus}").stdout
     )
@@ -135,48 +169,49 @@ def test_cdc_r4_connector_is_running() -> None:
 
 @pytest.mark.jobs
 def test_cdc_r4_connector_registered_no_schema(connection: Connection) -> None:
-    """[CDC-R4] 커넥터가 변경을 보낸 뒤에도 레지스트리에는 contracts가 등록한 버전 하나만 있다."""
+    """[CDC-R4] 커넥터가 변경을 보낸 뒤에도 레지스트리에는 contracts가 등록한 버전 하나씩만 있다."""
+    expected = sorted(f"{topic(table)}-value" for table in TABLES)
     with httpx.Client(
         base_url=connection.registry_url,
         auth=(connection.registry_user, connection.registry_password),
         verify=connection.local_ca,
     ) as registry:
-        versions = registry.get(f"/subjects/{SUBJECT}/versions")
+        versions = [registry.get(f"/subjects/{subject}/versions").json() for subject in expected]
         subjects = registry.get("/subjects")
 
-    assert versions.json() == [1]
-    # 커넥터가 키나 다른 이름으로 스키마를 올리지 않았다.
-    assert [s for s in subjects.json() if "cdc" in s or "products" in s] == [SUBJECT]
+    assert versions == [[1], [1], [1]]
+    # 커넥터가 키나 다른 이름(Debezium 기본값 commerce.public.<테이블>)으로 스키마를 올리지 않았다.
+    assert sorted(s for s in subjects.json() if "cdc" in s or "public" in s) == expected
 
 
 @pytest.mark.jobs
+@each_table
 def test_cdc_r5_rows_that_existed_before_the_connector_are_in_the_topic(
-    connection: Connection,
+    connection: Connection, table: str
 ) -> None:
-    """[CDC-R5] 커넥터가 뜨기 전에 있던 상품 100건이 한 행에 한 건씩 토픽에 있다."""
-    keys = [key for key, _partition, _offset in read_keys(connection) if key in SEEDS]
+    """[CDC-R5] 커넥터가 뜨기 전에 있던 100건이 한 행에 한 건씩 그 테이블의 토픽에 있다."""
+    keys = [key for key, _partition, _offset in read_keys(connection, table) if key in SEEDS]
 
     assert set(keys) == SEEDS
     assert len(keys) == len(SEEDS)
 
 
 @pytest.mark.jobs
-def test_cdc_r6_changes_to_one_product_arrive_in_commit_order(
-    connection: Connection, loadgen_db: psycopg.Connection[Any]
+@each_table
+def test_cdc_r6_changes_to_one_row_arrive_in_commit_order(
+    connection: Connection, loadgen_db: psycopg.Connection[Any], table: str
 ) -> None:
-    """[CDC-R6] 한 상품의 삽입, 수정 2회, 삭제가 같은 파티션에 그 순서로 4건 들어온다."""
-    product = f"cluster-test-{uuid.uuid4().hex[:12]}"
-    loadgen_db.execute(
-        "INSERT INTO public.products VALUES (%s, 'n', 'c', 1, 'ON_SALE', now())", (product,)
-    )
-    loadgen_db.execute("UPDATE public.products SET price = 2 WHERE product_id = %s", (product,))
-    loadgen_db.execute("UPDATE public.products SET price = 3 WHERE product_id = %s", (product,))
-    loadgen_db.execute(REMOVE, (product,))
+    """[CDC-R6] 한 행의 삽입, 수정 2회, 삭제가 그 토픽의 같은 파티션에 그 순서로 4건 들어온다."""
+    key = f"cluster-test-{uuid.uuid4().hex[:12]}"
+    loadgen_db.execute(INSERTS[table], (key,))
+    loadgen_db.execute(touch(table), ("FIRST", key))
+    loadgen_db.execute(touch(table), ("SECOND", key))
+    loadgen_db.execute(remove(table), (key,))
 
     found: list[tuple[str, int, int]] = []
     deadline = time.monotonic() + WAIT_SECONDS
     while len(found) < 4 and time.monotonic() < deadline:
-        found = read_keys(connection, wanted=product)
+        found = read_keys(connection, table, wanted=key)
 
     assert len(found) == 4
     assert len({partition for _key, partition, _offset in found}) == 1
@@ -185,9 +220,9 @@ def test_cdc_r6_changes_to_one_product_arrive_in_commit_order(
 
 
 @pytest.mark.jobs
-def test_cdc_r8_products_job_is_running() -> None:
-    """[CDC-R8] silver-products 잡이 실행 중이다."""
-    target = ("--namespace", "flink", "flinkdeployment", "silver-products")
+def test_cdc_r8_cdc_job_is_running() -> None:
+    """[CDC-R8] cdc-tables 잡이 실행 중이다."""
+    target = ("--namespace", "flink", "flinkdeployment", "cdc-tables")
     state = run("kubectl", "get", *target, "--output", "jsonpath={.status.jobStatus.state}").stdout
 
     assert state == "RUNNING"

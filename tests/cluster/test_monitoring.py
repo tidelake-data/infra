@@ -14,7 +14,7 @@ from tests.cluster.conftest import Connection
 pytestmark = pytest.mark.cluster
 
 PROMETHEUS = "/api/datasources/proxy/uid/prometheus/api/v1"
-JOBS = ("bronze-behavior", "silver-behavior", "gold-behavior", "silver-products")
+JOBS = ("bronze-behavior", "silver-behavior", "gold-behavior", "cdc-tables")
 # 플랫폼 구성 요소가 뜨는 네임스페이스. 컨테이너 지표가 이 전부에서 나와야 한다.
 NAMESPACES = {"flink", "kafka", "storage", "catalog", "clickhouse", "argocd", "monitoring"}
 

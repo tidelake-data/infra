@@ -72,7 +72,7 @@ def test_infra_r23_fresh_cluster_ends_with_the_streaming_jobs_running() -> None:
         "bronze-behavior=RUNNING",
         "gold-behavior=RUNNING",
         "silver-behavior=RUNNING",
-        "silver-products=RUNNING",
+        "cdc-tables=RUNNING",
     ]
 
 

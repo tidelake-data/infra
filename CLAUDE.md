@@ -54,7 +54,7 @@ python3 .claude/harness/check.py   # 하네스 배포 파일이 고쳐지지 않
 - **모든 컨테이너에 자원 요청과 상한을 준다.** 로컬의 메모리 상한 합은 22GiB를 넘지 않는다. 상한은 e2e 동안 잰 최대 사용량에 맞춘 값이다(표는 메인 레포 변경 007의 설계).
 - **ClickHouse의 평문 포트는 서버 설정에서 지운다.** 오퍼레이터의 `secure`·`insecure` 값은 Pod와 서비스의 포트만 바꾼다. 서버가 듣는 포트는 `platform/clickhouse/installation.yaml`의 `tls-only.xml`이 정한다. 계정과 권한도 그 파일에 선언하고, 서버에는 비밀번호의 해시만 넘긴다.
 - **이미지 저장소의 주소는 호스트와 노드에서 같다(`localhost:8444`).** Harbor가 토큰을 받을 주소로 자기 외부 주소를 알려 주기 때문이다. 노드의 8444는 `platform/registry/node.yaml`이 Harbor로 넘기고, 노드의 신뢰 설정도 그 DaemonSet이 쓴다. Harbor 차트에 박힌 기본 비밀값은 쓰지 않고 `harbor-secrets`에서 받는다.
-- **잡 이미지는 `images.yaml`의 커밋으로 고정하고 클러스터의 저장소에서 받는다.** 새 클러스터에서는 `up.sh`가 `images.sh`로 옆 폴더의 `streaming`에서 그 커밋을 빌드해 올린다(JDK와 Docker가 필요하다). 잡 셋은 bronze, silver, gold, silver-products 순서로 뜬다. 잡의 `FlinkDeployment`는 실행 중이어야 Healthy다.
+- **잡 이미지는 `images.yaml`의 커밋으로 고정하고 클러스터의 저장소에서 받는다.** 새 클러스터에서는 `up.sh`가 `images.sh`로 옆 폴더의 `streaming`에서 그 커밋을 빌드해 올린다(JDK와 Docker가 필요하다). 잡 셋은 bronze, silver, gold, cdc-tables 순서로 뜬다. 잡의 `FlinkDeployment`는 실행 중이어야 Healthy다.
 - **토픽과 사용자는 선언으로 관리한다.** 토픽 이름은 `contracts.lock`이 가리키는 커밋의 `topics.toml`과 같아야 한다. 토픽을 추가하면 그 토픽에 접근할 사용자의 권한도 같이 선언한다.
 - 진행 중인 변경의 작업 목록은 `docs/changes/NNN-<slug>/tasks.md`에 둔다. spec과 설계는 메인 레포에 있다.
 - `.harness.lock`에 적힌 파일(`.claude/`, `CONSTRAINTS.md`, `ruff.toml`, CI 워크플로, `lefthook.yml`)은 메인 레포에서 배포된 것이다. 여기서 고치지 않는다.
