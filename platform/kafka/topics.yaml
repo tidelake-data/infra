@@ -45,3 +45,31 @@ spec:
   replicas: 1
   config:
     cleanup.policy: compact
+---
+# 원천 테이블 customers의 변경. 상품의 토픽과 같은 설정이다.
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaTopic
+metadata:
+  name: commerce.cdc.customers.v1
+  namespace: kafka
+  labels:
+    strimzi.io/cluster: tidelake
+spec:
+  partitions: 3
+  replicas: 1
+  config:
+    cleanup.policy: compact
+---
+# 원천 테이블 orders의 변경. 상품의 토픽과 같은 설정이다.
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaTopic
+metadata:
+  name: commerce.cdc.orders.v1
+  namespace: kafka
+  labels:
+    strimzi.io/cluster: tidelake
+spec:
+  partitions: 3
+  replicas: 1
+  config:
+    cleanup.policy: compact

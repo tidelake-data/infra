@@ -2,7 +2,7 @@
 # 새 클러스터에서는 scripts/images.sh가 이 커밋의 이미지를 빌드해 저장소에 올린다.
 images:
   # tidelake-data/streaming
-  streaming: 3860e3ef0936424b3fa9e2182c538bdf15835b87
+  streaming: 729d88d2daffedd4aa8183b4e93b393876558279
   # Kafka Connect(connectors/connect-image/). <Debezium 버전>-<이 레포에서 올린 번호>다.
   # Dockerfile이나 pom.xml을 바꾸면 번호를 올리고 platform/cdc/connect.yaml의 태그도 같이 고친다.
   connect: 3.8.0-1

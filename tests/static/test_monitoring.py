@@ -11,7 +11,7 @@ from tests.static.manifests import ROOT
 
 GRAFANA_HOST_PORT = 8446
 GRAFANA_NODE_PORT = 32446
-JOBS = ("bronze-behavior", "silver-behavior", "gold-behavior", "silver-products")
+JOBS = ("bronze-behavior", "silver-behavior", "gold-behavior", "cdc-tables")
 
 Doc = dict[str, Any]
 

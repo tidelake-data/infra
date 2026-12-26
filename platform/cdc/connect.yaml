@@ -72,11 +72,13 @@ spec:
         - name: local-ca
           mountPath: /mnt/local-ca
 ---
-# 원천 테이블 products의 변경을 commerce.cdc.products.v1에 쓴다(CDC-R5, R6).
+# 원천 테이블 셋(products, customers, orders)의 변경을 commerce.cdc.<테이블>.v1에 쓴다(CDC-R5, R6).
+# 커넥터와 복제 슬롯은 하나다. 테이블마다 슬롯을 두면 변경이 없는 테이블의 슬롯이 앞으로 가지 못해
+# 다른 테이블의 변경 기록(WAL)이 지워지지 않고 쌓인다(메인 레포 변경 013의 design).
 apiVersion: kafka.strimzi.io/v1
 kind: KafkaConnector
 metadata:
-  name: products
+  name: commerce
   namespace: kafka
   labels:
     strimzi.io/cluster: cdc
@@ -97,15 +99,15 @@ spec:
     # 커넥터의 이름표다. 오프셋과 내부 이름에 쓰이므로 바꾸지 않는다.
     topic.prefix: commerce
     plugin.name: pgoutput
-    slot.name: debezium_products
+    slot.name: debezium_commerce
     # DB를 만들 때 함께 만든 것을 쓴다. 커넥터가 만들거나 고치지 않는다.
-    publication.name: products_cdc
+    publication.name: commerce_cdc
     publication.autocreate.mode: disabled
-    table.include.list: public.products
+    table.include.list: public.products,public.customers,public.orders
     # 처음 뜰 때 있던 행을 먼저 읽고(CDC-R5) 그 뒤로는 변경 로그를 읽는다.
     snapshot.mode: initial
-    # 하트비트는 끈다. 이 DB의 변경은 이 테이블뿐이라 읽은 위치가 변경마다 앞으로 간다.
-    # 다른 테이블이 생기면 WAL 누적 감시와 함께 켠다(메인 레포 로드맵 6단계).
+    # 하트비트는 끈다. 이 DB의 변경은 이 커넥터가 읽는 테이블 셋뿐이라 읽은 위치가 변경마다 앞으로 간다.
+    # 커넥터가 읽지 않는 테이블이 생기면 WAL 누적 감시와 함께 켠다(메인 레포 로드맵 6단계).
     heartbeat.interval.ms: 0
     # 삭제는 값이 있는 레코드 하나로 보낸다. 값이 없는 표시 메시지를 따로 내지 않는다.
     tombstones.on.delete: false
@@ -120,7 +122,16 @@ spec:
     value.converter.basic.auth.user.info: connect:${env:SCHEMA_REGISTRY_PASSWORD}
     value.converter.schema.registry.ssl.truststore.type: PEM
     value.converter.schema.registry.ssl.truststore.location: /mnt/local-ca/ca.crt
-    transforms: unwrap,rename,name,route,key
+    # 스키마 이름과 메시지 키는 테이블마다 다르다. 토픽 이름으로 테이블을 가려 테이블마다 따로 건다.
+    # 가리는 기준이 Debezium이 붙인 이름(commerce.public.<테이블>)이므로 이름을 바꾸는 route는 맨 뒤에 둔다.
+    transforms: unwrap,rename,nameProducts,nameCustomers,nameOrders,keyProducts,keyCustomers,keyOrders,route
+    predicates: products,customers,orders
+    predicates.products.type: org.apache.kafka.connect.transforms.predicates.TopicNameMatches
+    predicates.products.pattern: commerce\.public\.products
+    predicates.customers.type: org.apache.kafka.connect.transforms.predicates.TopicNameMatches
+    predicates.customers.pattern: commerce\.public\.customers
+    predicates.orders.type: org.apache.kafka.connect.transforms.predicates.TopicNameMatches
+    predicates.orders.pattern: commerce\.public\.orders
     # Debezium의 봉투(바뀌기 전 값, 바뀐 뒤 값, 출처)를 한 겹으로 편다. 삭제는 지워지기 전 값으로 채운다.
     transforms.unwrap.type: io.debezium.transforms.ExtractNewRecordState
     transforms.unwrap.delete.tombstone.handling.mode: rewrite
@@ -129,11 +140,27 @@ spec:
     transforms.rename.type: org.apache.kafka.connect.transforms.ReplaceField$Value
     transforms.rename.exclude: __deleted
     transforms.rename.renames: __op:op,__lsn:source_lsn,__source_ts_ms:source_ts_ms
-    transforms.name.type: org.apache.kafka.connect.transforms.SetSchemaMetadata$Value
-    transforms.name.schema.name: etl.commerce.cdc.v1.ProductChange
+    # 레코드의 스키마 이름을 계약의 이름으로 맞춘다. 레지스트리의 스키마와 이름이 다르면 쓰지 못한다(CDC-R4).
+    transforms.nameProducts.type: org.apache.kafka.connect.transforms.SetSchemaMetadata$Value
+    transforms.nameProducts.schema.name: etl.commerce.cdc.v1.ProductChange
+    transforms.nameProducts.predicate: products
+    transforms.nameCustomers.type: org.apache.kafka.connect.transforms.SetSchemaMetadata$Value
+    transforms.nameCustomers.schema.name: etl.commerce.cdc.v1.CustomerChange
+    transforms.nameCustomers.predicate: customers
+    transforms.nameOrders.type: org.apache.kafka.connect.transforms.SetSchemaMetadata$Value
+    transforms.nameOrders.schema.name: etl.commerce.cdc.v1.OrderChange
+    transforms.nameOrders.predicate: orders
+    # 메시지 키는 기본 키의 값 그대로다. 같은 행의 변경이 같은 파티션에 순서대로 들어간다.
+    transforms.keyProducts.type: org.apache.kafka.connect.transforms.ExtractField$Key
+    transforms.keyProducts.field: product_id
+    transforms.keyProducts.predicate: products
+    transforms.keyCustomers.type: org.apache.kafka.connect.transforms.ExtractField$Key
+    transforms.keyCustomers.field: customer_id
+    transforms.keyCustomers.predicate: customers
+    transforms.keyOrders.type: org.apache.kafka.connect.transforms.ExtractField$Key
+    transforms.keyOrders.field: order_id
+    transforms.keyOrders.predicate: orders
+    # commerce.public.<테이블>을 계약의 토픽 이름 commerce.cdc.<테이블>.v1로 바꾼다.
     transforms.route.type: org.apache.kafka.connect.transforms.RegexRouter
-    transforms.route.regex: commerce\.public\.products
-    transforms.route.replacement: commerce.cdc.products.v1
-    # 메시지 키는 기본 키의 값 그대로다. 같은 상품의 변경이 같은 파티션에 순서대로 들어간다.
-    transforms.key.type: org.apache.kafka.connect.transforms.ExtractField$Key
-    transforms.key.field: product_id
+    transforms.route.regex: commerce\.public\.(products|customers|orders)
+    transforms.route.replacement: commerce.cdc.$1.v1

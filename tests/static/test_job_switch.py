@@ -12,7 +12,7 @@ from pathlib import Path
 from tests.static import manifests
 from tests.static.manifests import ROOT
 
-JOBS = {"bronze-behavior", "silver-behavior", "gold-behavior", "silver-products"}
+JOBS = {"bronze-behavior", "silver-behavior", "gold-behavior", "cdc-tables"}
 OFF = "streamingJobs.enabled=false"
 UP = ROOT / "scripts/up.sh"
 

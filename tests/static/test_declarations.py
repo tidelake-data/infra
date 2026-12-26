@@ -501,7 +501,7 @@ def test_argocd_screen_is_reachable_from_the_host_over_tls_only() -> None:
     assert certificate["spec"]["issuerRef"]["name"] == "local-ca"
 
 
-STREAMING_JOBS = {"bronze-behavior", "silver-behavior", "gold-behavior", "silver-products"}
+STREAMING_JOBS = {"bronze-behavior", "silver-behavior", "gold-behavior", "cdc-tables"}
 STREAMING_IMAGE = f"{REGISTRY_ADDRESS}/tidelake/streaming"
 
 

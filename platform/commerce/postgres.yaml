@@ -32,17 +32,28 @@ spec:
         - CREATE ROLE e2e
         - CREATE TABLE public.products (product_id text NOT NULL, name text NOT NULL, category text NOT NULL, price bigint NOT NULL, status text NOT NULL, updated_at timestamptz NOT NULL, PRIMARY KEY (product_id))
         - ALTER TABLE public.products OWNER TO commerce
+        # 회원에는 이름, 연락처 같은 개인 정보를 두지 않는다. 주문은 회원과 상품에 외래 키를 걸지 않는다.
+        # 걸면 주문이 있는 상품과 회원을 지울 수 없어 삭제의 변경 레코드가 생기지 않는다(메인 레포 변경 013).
+        - CREATE TABLE public.customers (customer_id text NOT NULL, grade text NOT NULL, region text NOT NULL, status text NOT NULL, updated_at timestamptz NOT NULL, PRIMARY KEY (customer_id))
+        - ALTER TABLE public.customers OWNER TO commerce
+        - CREATE TABLE public.orders (order_id text NOT NULL, customer_id text NOT NULL, product_id text NOT NULL, quantity bigint NOT NULL, amount bigint NOT NULL, status text NOT NULL, ordered_at timestamptz NOT NULL, updated_at timestamptz NOT NULL, PRIMARY KEY (order_id))
+        - ALTER TABLE public.orders OWNER TO commerce
         # 삭제 레코드에 지워지기 전의 행 전체를 싣는다(CDC-R6). 기본값은 기본 키만 싣는다.
         - ALTER TABLE public.products REPLICA IDENTITY FULL
-        # 처음부터 있는 상품 100건. 커넥터가 처음 뜰 때 이미 있던 행을 읽는지 새 클러스터마다 확인된다(CDC-R5).
+        - ALTER TABLE public.customers REPLICA IDENTITY FULL
+        - ALTER TABLE public.orders REPLICA IDENTITY FULL
+        # 처음부터 있는 행 100건씩. 커넥터가 처음 뜰 때 이미 있던 행을 읽는지 새 클러스터마다 확인된다(CDC-R5).
         - INSERT INTO public.products SELECT 'seed-' || lpad(i::text, 6, '0'), 'seed product ' || i, 'seed', 1000 * i, 'ON_SALE', now() FROM generate_series(1, 100) AS i
+        - INSERT INTO public.customers SELECT 'seed-' || lpad(i::text, 6, '0'), 'BASIC', 'seed', 'ACTIVE', now() FROM generate_series(1, 100) AS i
+        # 주문 i는 회원 i가 상품 i를 한 개 산 것이다.
+        - INSERT INTO public.orders SELECT 'seed-' || lpad(i::text, 6, '0'), 'seed-' || lpad(i::text, 6, '0'), 'seed-' || lpad(i::text, 6, '0'), 1, 1000 * i, 'PAID', now(), now() FROM generate_series(1, 100) AS i
         # 새 DB는 접속 권한이 모두에게서 회수돼 있다. 계정마다 필요한 것만 준다(CDC-R2).
         - GRANT CONNECT ON DATABASE commerce TO loadgen, debezium, e2e
         - GRANT USAGE ON SCHEMA public TO loadgen, debezium, e2e
-        - GRANT SELECT, INSERT, UPDATE, DELETE ON public.products TO loadgen
-        - GRANT SELECT ON public.products TO debezium, e2e
+        - GRANT SELECT, INSERT, UPDATE, DELETE ON public.products, public.customers, public.orders TO loadgen
+        - GRANT SELECT ON public.products, public.customers, public.orders TO debezium, e2e
         # 커넥터가 스스로 만들려면 테이블의 소유권이 필요하다. 미리 만들어 두고 읽기만 시킨다.
-        - CREATE PUBLICATION products_cdc FOR TABLE public.products
+        - CREATE PUBLICATION commerce_cdc FOR TABLE public.products, public.customers, public.orders
   managed:
     # 비밀번호는 scripts/secrets.sh가 만든 Secret에서 읽는다(INFRA-R14).
     roles:
