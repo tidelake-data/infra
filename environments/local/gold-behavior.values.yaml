@@ -20,4 +20,5 @@ taskManager:
 # 다시 띄운다(메인 레포 docs/runbooks/streaming-job-not-running.md의 3번). 다음 정리 때 지운다.
 redeploy:
   from: s3://flink-state/gold-behavior/checkpoints/c42e7efed6433a037533bb09e965310e/chk-322
-  nonce: 1
+  # 1번은 S3 게이트웨이가 메모리 부족으로 죽어 잡 파일을 올리지 못하고 실패했다(2026-12-27).
+  nonce: 2
