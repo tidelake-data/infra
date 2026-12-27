@@ -71,6 +71,7 @@ schema_registry_auth() {
 seaweedfs_s3_config() {
   if exists storage seaweedfs-s3-config; then
     log "storage/seaweedfs-s3-config: 이미 있다"
+    warn_missing_s3_identities
     return
   fi
   local name namespace args=()
@@ -91,8 +92,22 @@ seaweedfs_s3_config() {
     "--from-file=seaweedfs_s3_config=$WORK_DIR/seaweedfs_s3_config" "${args[@]}"
 }
 
+# S3 설정은 신원 전체를 한 문서로 담고, 이 스크립트는 Secret을 새로 만들기만 한다(INFRA-R10).
+# 그래서 떠 있는 클러스터에는 선언에 더한 신원(예: batch)이 들어가지 않는다. 조용히 넘어가지 않고 알린다.
+warn_missing_s3_identities() {
+  local name
+  while IFS= read -r name; do
+    if [[ -z "$(kubectl --namespace storage get secret seaweedfs-s3-config --output "jsonpath={.data.$name-access-key}")" ]]; then
+      log "경고: storage/seaweedfs-s3-config에 선언한 신원 $name 의 키가 없다." \
+        "이 신원으로는 S3에 붙지 못한다. ./scripts/down.sh 뒤 ./scripts/up.sh로 다시 만든다(데이터도 지워진다)."
+    fi
+  done < <(python3 -c 'import json, sys; print("\n".join(e["name"] for e in json.load(open(sys.argv[1]))))' \
+    "$REPO_ROOT/platform/seaweedfs/identities.json")
+}
+
 # 카탈로그(Polaris)의 계정. 서버가 만든 값 대신 여기서 만든 값을 초기 설정 Job이 넣는다.
-CATALOG_PRINCIPALS=(streaming e2e)
+# 이름은 environments/local/catalog-setup.values.yaml의 principals와 같아야 한다.
+CATALOG_PRINCIPALS=(streaming e2e batch)
 
 client_secret() {
   # 인자: 네임스페이스, Secret 이름, client-id 파일, client-secret 파일
@@ -100,27 +115,52 @@ client_secret() {
     "--from-file=client-id=$3" "--from-file=client-secret=$4"
 }
 
+polaris_principals() {
+  # 계정마다 따로 판정한다. 계정이 더해져도 떠 있는 클러스터에 그 계정의 Secret만 생긴다.
+  # 초기 설정 Job이 이 Secret을 마운트하므로, 없으면 값이 바뀌어 다시 도는 Job이 뜨지 못한다.
+  # 이미 있는 Secret은 다시 만들지 않는다. 스트리밍 잡의 사본(flink)과 어긋나기 때문이다.
+  local name
+  for name in "${CATALOG_PRINCIPALS[@]}"; do
+    if exists catalog "polaris-principal-$name"; then
+      log "catalog/polaris-principal-$name: 이미 있다"
+      continue
+    fi
+    printf '%s' "$(random 8)" >"$WORK_DIR/polaris-$name.id"
+    printf '%s' "$(random 24)" >"$WORK_DIR/polaris-$name.secret"
+    client_secret catalog "polaris-principal-$name" "$WORK_DIR/polaris-$name.id" "$WORK_DIR/polaris-$name.secret"
+  done
+}
+
+polaris_streaming_copy() {
+  # 스트리밍 잡이 자기 네임스페이스에서 읽는 사본. 원본(catalog)과 같은 값을 쓴다.
+  if exists flink polaris-principal-streaming; then
+    log "flink/polaris-principal-streaming: 이미 있다"
+    return
+  fi
+  local key
+  for key in client-id client-secret; do
+    kubectl --namespace catalog get secret polaris-principal-streaming --output "jsonpath={.data.$key}" |
+      base64 --decode >"$WORK_DIR/polaris-streaming-copy.$key"
+  done
+  client_secret flink polaris-principal-streaming \
+    "$WORK_DIR/polaris-streaming-copy.client-id" "$WORK_DIR/polaris-streaming-copy.client-secret"
+}
+
 polaris_credentials() {
+  polaris_principals
+  polaris_streaming_copy
   if exists catalog polaris-root; then
     log "catalog/polaris-root: 이미 있다"
     return
   fi
-  local name
   # 토큰 서명 키. Polaris가 재시작해도 발급한 토큰이 유효하게 고정해 둔다.
   openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$WORK_DIR/private.pem" 2>/dev/null
   openssl pkey -in "$WORK_DIR/private.pem" -pubout -out "$WORK_DIR/public.pem" 2>/dev/null
   report "catalog/polaris-token-broker" \
     kubectl create secret generic polaris-token-broker --namespace catalog \
     "--from-file=private.pem=$WORK_DIR/private.pem" "--from-file=public.pem=$WORK_DIR/public.pem"
-  for name in root "${CATALOG_PRINCIPALS[@]}"; do
-    printf '%s' "$(random 8)" >"$WORK_DIR/polaris-$name.id"
-    printf '%s' "$(random 24)" >"$WORK_DIR/polaris-$name.secret"
-  done
-  for name in "${CATALOG_PRINCIPALS[@]}"; do
-    client_secret catalog "polaris-principal-$name" "$WORK_DIR/polaris-$name.id" "$WORK_DIR/polaris-$name.secret"
-  done
-  # 스트리밍 잡이 자기 네임스페이스에서 읽는 사본
-  client_secret flink polaris-principal-streaming "$WORK_DIR/polaris-streaming.id" "$WORK_DIR/polaris-streaming.secret"
+  printf '%s' "$(random 8)" >"$WORK_DIR/polaris-root.id"
+  printf '%s' "$(random 24)" >"$WORK_DIR/polaris-root.secret"
   # 루트 계정을 마지막에 만든다. 이것이 있으면 위가 모두 끝난 것이다.
   client_secret catalog polaris-root "$WORK_DIR/polaris-root.id" "$WORK_DIR/polaris-root.secret"
 }

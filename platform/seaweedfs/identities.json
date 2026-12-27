@@ -21,5 +21,10 @@
     "name": "e2e",
     "actions": ["Read:lakehouse", "List:lakehouse"],
     "namespaces": []
+  },
+  {
+    "name": "batch",
+    "actions": ["Read:lakehouse", "Write:lakehouse", "List:lakehouse"],
+    "namespaces": []
   }
 ]
