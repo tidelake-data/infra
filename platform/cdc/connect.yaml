@@ -44,6 +44,15 @@ spec:
   jvmOptions:
     "-Xms": 384m
     "-Xmx": 384m
+  # CPU 상한(0.4코어) 안에서는 기동이 느리다. 2026-12-27 노드 재시작 뒤 기본 probe(60초 + 3회 x 10초)로는
+  # 약 90초 안에 REST 포트(8083)를 열지 못해 18번 종료되었다. 생존 확인은 5분 뒤에 시작한다(INFRA-R26).
+  livenessProbe:
+    initialDelaySeconds: 300
+    timeoutSeconds: 10
+  # 준비 판정은 실패해도 종료시키지 않으므로 일찍 시작해 뜨는 대로 트래픽을 받게 한다(INFRA-R26).
+  readinessProbe:
+    initialDelaySeconds: 30
+    timeoutSeconds: 10
   template:
     pod:
       imagePullSecrets:
