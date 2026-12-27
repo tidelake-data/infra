@@ -17,8 +17,10 @@ secretEnv:
 # 테이블 셋을 한 잡이 다뤄도 잡과 컨테이너 수가 그대로라 자원 한도(INFRA-R8)가 바뀌지 않는다(변경 013).
 jobManager:
   resources:
-    requests: {cpu: 200m, memory: 896Mi}
-    limits: {cpu: 400m, memory: 896Mi}
+    # 896Mi에서는 22시간에 3번 메모리 부족으로 죽었다(최대 사용량 895Mi, 2026-12-27).
+    # 다른 잡의 JobManager와 같은 1Gi로 맞춘다.
+    requests: {cpu: 200m, memory: 1Gi}
+    limits: {cpu: 400m, memory: 1Gi}
 taskManager:
   replicas: 1
   resources:
