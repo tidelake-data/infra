@@ -34,7 +34,8 @@ volume:
     requests: {cpu: 50m, memory: 128Mi}
     # Flink 잡은 뜰 때 잡 파일(약 200MB)을 여기에 올린다. 0.15코어에서는 세 잡이 같이 뜰 때
     # 올리기가 시간 안에 끝나지 않아 잡 제출이 실패했다(메인 레포 변경 010).
-    limits: {cpu: 400m, memory: 384Mi}
+    # 384Mi에서는 잡 둘이 잡 파일을 함께 올릴 때 OOMKilled로 1회 죽었다(2026-12-27).
+    limits: {cpu: 400m, memory: 512Mi}
 filer:
   replicas: 1
   defaultReplicaPlacement: "000"
@@ -86,6 +87,7 @@ s3:
   resources:
     # 256Mi에서는 잡 셋이 잡 파일(64MiB 조각)을 함께 올리는 4분 동안 메모리 부족으로 5번 죽었고,
     # 그 사이 잡 둘이 파일을 올리지 못해 실패로 끝났다(2026-12-27). 늘린 몫은 silver-behavior의
-    # TaskManager에서 덜었다(INFRA-R8).
+    # TaskManager에서 덜었다(INFRA-R8). 512Mi에서도 잡 넷이 함께 뜰 때 OOMKilled로 1회 죽어
+    # 640Mi로 올렸다(2026-12-27).
     requests: {cpu: 50m, memory: 96Mi}
-    limits: {cpu: 500m, memory: 512Mi}
+    limits: {cpu: 500m, memory: 640Mi}

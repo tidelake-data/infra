@@ -14,7 +14,9 @@ controller:
   resources:
     requests: {cpu: 100m, memory: 256Mi}
     # 잡 셋까지 Application 17개를 맡자 512Mi를 다 쓰고 재시작했다.
-    limits: {cpu: 350m, memory: 768Mi}
+    # 768Mi에서는 변경 전에도 1시간 최대 사용량이 690~735Mi였고, 변경 014·015·016의 선언이 더해지자
+    # 766Mi까지 써 OOMKilled로 22회 재시작했다(2026-12-27).
+    limits: {cpu: 350m, memory: 1024Mi}
 server:
   # 화면과 API를 호스트의 8445에 낸다(kind/cluster.yaml). 인증서는 로컬 CA가 발급한
   # argocd-server-tls를 서버가 읽는다(platform/pki). 평문 포트는 호스트에 잇지 않는다.

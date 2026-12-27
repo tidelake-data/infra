@@ -15,12 +15,13 @@ import yaml
 from tests.static import manifests
 from tests.static.manifests import ROOT
 
+# 한도는 INFRA-R8의 것을 그대로 쓴다. 따로 적으면 한쪽만 바뀐다.
+from tests.static.test_declarations import CPU_BUDGET_MILLIS, MEMORY_BUDGET_BYTES
+
 JOB_ORDER = ["bronze-behavior", "silver-behavior", "cdc-tables", "gold-behavior"]
 GOLD = "gold-behavior"
 ENRICH_TABLE = "gold.category_activity_1m"
 SYNC_WAVE = "argocd.argoproj.io/sync-wave"
-MEMORY_BUDGET_BYTES = 22 * 2**30
-CPU_BUDGET_MILLIS = 12_000
 # 카탈로그 계정이 bronze 테이블을 읽는 데 필요한 권한. CATALOG_MANAGE_CONTENT는 이 전부를 포함한다.
 TABLE_READ = {"TABLE_LIST", "TABLE_READ_PROPERTIES", "TABLE_READ_DATA", "NAMESPACE_LIST"}
 CATALOG_MANAGE_CONTENT = "CATALOG_MANAGE_CONTENT"
@@ -85,7 +86,7 @@ def test_enrich_r13_jobs_start_bronze_silver_cdc_tables_then_gold() -> None:
 
 
 def test_enrich_r13_streaming_jobs_stay_four_within_the_local_budget() -> None:
-    """[ENRICH-R13] FlinkDeployment는 넷 그대로이고 상한 합이 22GiB·12코어 이하다."""
+    """[ENRICH-R13] FlinkDeployment는 넷 그대로이고 상한 합이 22.5GiB·12코어 이하다."""
     docs = manifests.rendered()
     jobs = {d["metadata"]["name"] for d in docs if d.get("kind") == "FlinkDeployment"}
     running = [c for c in manifests.containers(docs) if c.long_running]
