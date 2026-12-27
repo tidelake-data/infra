@@ -175,6 +175,8 @@ def test_cdc_r4_connector_registered_no_schema(connection: Connection) -> None:
         base_url=connection.registry_url,
         auth=(connection.registry_user, connection.registry_password),
         verify=connection.local_ca,
+        # 기본 5초로는 노드가 바쁠 때 응답을 못 받는다. 레지스트리의 다른 테스트와 같은 15초를 준다.
+        timeout=15,
     ) as registry:
         versions = [registry.get(f"/subjects/{subject}/versions").json() for subject in expected]
         subjects = registry.get("/subjects")
