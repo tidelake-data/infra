@@ -32,3 +32,48 @@ spec:
   podMetricsEndpoints:
     - port: tcp-prometheus
       interval: 15s
+---
+# 변경 수집 커넥터(Kafka Connect). 커넥터와 태스크의 상태를 JMX exporter가 9404로 낸다(OBS-R9).
+# 9404는 Flink 잡의 9249와 같이 클러스터 안에서만 닿는 평문 지표 포트다.
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: cdc-connect
+  namespace: monitoring
+spec:
+  namespaceSelector:
+    matchNames: [kafka]
+  selector:
+    matchLabels:
+      strimzi.io/cluster: cdc
+      strimzi.io/kind: KafkaConnect
+  podMetricsEndpoints:
+    - port: tcp-prometheus
+      interval: 15s
+---
+# 원천 DB. CloudNativePG의 인스턴스 관리자가 9187로 내는 기본 지표(복제 슬롯 포함)를 읽는다(OBS-R10).
+# DB는 서버 인증서로 TLS를 걸고(monitoring.tls), 수집기는 로컬 CA와 서비스 이름으로 그 인증서를 확인한다.
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: commerce-db
+  namespace: monitoring
+spec:
+  namespaceSelector:
+    matchNames: [commerce]
+  selector:
+    matchLabels:
+      cnpg.io/cluster: commerce-db
+  podMetricsEndpoints:
+    - port: metrics
+      interval: 15s
+      scheme: https
+      tlsConfig:
+        # 수집 선언과 같은 네임스페이스의 Secret만 읽을 수 있다. 로컬 CA가 발급한 화면 인증서의
+        # ca.crt(로컬 CA 인증서)를 쓴다.
+        ca:
+          secret:
+            name: grafana-tls
+            key: ca.crt
+        # Pod의 IP로 붙으므로 인증서의 이름으로 확인한다.
+        serverName: commerce-db-rw.commerce.svc

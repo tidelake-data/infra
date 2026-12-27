@@ -246,6 +246,62 @@ data:
               "legendFormat": "{{app}}"
             }
           ]
+        },
+        {
+          "id": 9,
+          "type": "timeseries",
+          "title": "변경 수집 커넥터의 실행 중인 태스크 수",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 32,
+            "w": 12,
+            "h": 8
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short"
+            },
+            "overrides": []
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum by (connector) (kafka_connect_connector_task_status{status=\"running\"})",
+              "legendFormat": "{{connector}}"
+            }
+          ]
+        },
+        {
+          "id": 10,
+          "type": "timeseries",
+          "title": "복제 슬롯이 붙잡은 WAL",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "x": 12,
+            "y": 32,
+            "w": 12,
+            "h": 8
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "bytes"
+            },
+            "overrides": []
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "cnpg_pg_replication_slots_pg_wal_lsn_diff",
+              "legendFormat": "{{slot_name}}"
+            }
+          ]
         }
       ]
     }
