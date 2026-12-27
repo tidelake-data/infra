@@ -32,6 +32,15 @@ esac
 DOCKER = """#!/bin/sh
 echo "$*" >>"$FAKE_DOCKER_LOG"
 [ "$1" = "$FAKE_DOCKER_FAILS" ] && exit 1
+# 저장소가 잠깐 502로 답하는 것처럼 push를 정해 둔 횟수만큼 실패시킨다.
+if [ "$1" = push ]; then
+  left="$(cat "$FAKE_PUSH_FAILURES_LEFT")"
+  if [ "$left" -gt 0 ]; then
+    echo $((left - 1)) >"$FAKE_PUSH_FAILURES_LEFT"
+    echo "received unexpected HTTP status: 502 Bad Gateway" >&2
+    exit 1
+  fi
+fi
 exit 0
 """
 GRADLEW = """#!/bin/sh
@@ -64,7 +73,11 @@ def git(repo: Path, *args: str) -> str:
 
 
 def fill(
-    tmp_path: Path, manifest_status: str, docker_fails: str = "", connect_tag: str = "3.8.0-1"
+    tmp_path: Path,
+    manifest_status: str,
+    docker_fails: str = "",
+    connect_tag: str = "3.8.0-1",
+    push_failures: int = 0,
 ) -> Outcome:
     """가짜 환경에서 스크립트를 한 번 돌린다."""
     streaming = tmp_path / "streaming"
@@ -87,6 +100,8 @@ def fill(
         executable(fakes / name, text)
     log = tmp_path / "calls.log"
     log.touch()
+    push_failures_left = tmp_path / "push-failures-left"
+    push_failures_left.write_text(f"{push_failures}\n", encoding="utf-8")
 
     done = subprocess.run(  # noqa: S603  # 레포 안의 스크립트를 가짜 명령과 함께 돌린다
         [str(SCRIPT)],
@@ -103,6 +118,9 @@ def fill(
             "FAKE_MANIFEST_STATUS": manifest_status,
             "FAKE_DOCKER_FAILS": docker_fails,
             "FAKE_DOCKER_LOG": str(log),
+            "FAKE_PUSH_FAILURES_LEFT": str(push_failures_left),
+            # 다시 올리기 전에 쉬는 시간. 테스트는 기다리지 않는다.
+            "PUSH_RETRY_DELAY": "0",
         },
     )
     calls = log.read_text(encoding="utf-8").splitlines()
@@ -148,6 +166,30 @@ def test_infra_r23_failure_names_the_image_and_exits_nonzero(tmp_path: Path, fai
 
     assert outcome.returncode != 0
     assert f"{REPOSITORY}:{outcome.commit}" in outcome.stderr
+
+
+def pushes_of(outcome: Outcome, image: str) -> list[str]:
+    return [call for call in outcome.calls if call.startswith("push") and call.endswith(image)]
+
+
+def test_infra_r23_push_that_fails_briefly_is_tried_again(tmp_path: Path) -> None:
+    """[INFRA-R23] 저장소가 잠깐 실패로 답하면(502 등) 다시 올려 이어 간다."""
+    outcome = fill(tmp_path, manifest_status="404", push_failures=2)
+    image = f"{REPOSITORY}:{outcome.commit}"
+
+    assert outcome.returncode == 0, outcome.stderr
+    assert len(pushes_of(outcome, image)) == 3
+    assert outcome.stderr.count("다시 올린다") == 2
+
+
+def test_infra_r23_push_gives_up_after_three_attempts(tmp_path: Path) -> None:
+    """[INFRA-R23] 세 번 올려도 실패하면 더 시도하지 않고 어느 이미지인지 알리며 실패로 끝난다."""
+    outcome = fill(tmp_path, manifest_status="404", push_failures=3)
+    image = f"{REPOSITORY}:{outcome.commit}"
+
+    assert outcome.returncode != 0
+    assert len(pushes_of(outcome, image)) == 3
+    assert f"이미지를 올리지 못했다: {image}" in outcome.stderr
 
 
 def test_infra_r23_unexpected_registry_answer_is_a_failure_not_a_rebuild(tmp_path: Path) -> None:

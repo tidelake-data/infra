@@ -10,6 +10,7 @@
 #   CONTRACTS_DIR  streaming의 빌드가 읽는 contracts 레포의 위치. 기본은 이 레포의 옆 폴더
 #   IMAGES_FILE    고정한 커밋이 적힌 파일. 기본은 environments/local/images.yaml
 #   CONNECT_IMAGE_DIR  Connect 이미지의 Dockerfile이 있는 폴더. 기본은 connectors/connect-image
+#   PUSH_RETRY_DELAY   올리기가 실패한 뒤 다시 올리기까지 쉬는 시간(초). 기본 10
 set -euo pipefail
 
 # shellcheck source=scripts/cluster.sh
@@ -22,6 +23,9 @@ CONNECT_IMAGE_DIR="${CONNECT_IMAGE_DIR:-$REPO_ROOT/connectors/connect-image}"
 STREAMING_DIR="${STREAMING_DIR:-$REPO_ROOT/../streaming}"
 export CONTRACTS_DIR="${CONTRACTS_DIR:-$REPO_ROOT/../contracts}"
 IMAGES_FILE="${IMAGES_FILE:-$REPO_ROOT/environments/local/images.yaml}"
+# 노드가 바쁠 때 Harbor core가 잠깐 재시작하면 push가 502로 끊긴다(2026-12-27). 몇 번 다시 올린다.
+PUSH_ATTEMPTS=3
+PUSH_RETRY_DELAY="${PUSH_RETRY_DELAY:-10}"
 MANIFEST_TYPES="application/vnd.oci.image.index.v1+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json, application/vnd.docker.distribution.manifest.list.v2+json"
 
 WORK_DIR="$(mktemp -d)"
@@ -51,6 +55,18 @@ manifest_status() {
     "https://$REGISTRY/v2/$repository/manifests/$2"
 }
 
+# 이미지($1)를 올린다. 실패하면 PUSH_RETRY_DELAY초 쉬고 PUSH_ATTEMPTS번까지 다시 올린다.
+push_image() {
+  local image="$1" attempt
+  for ((attempt = 1; attempt <= PUSH_ATTEMPTS; attempt++)); do
+    docker push --quiet "$image" >/dev/null && return 0
+    ((attempt < PUSH_ATTEMPTS)) || break
+    log "올리기가 실패해 ${PUSH_RETRY_DELAY}초 뒤에 다시 올린다(${attempt}/${PUSH_ATTEMPTS}번째 실패, $image)"
+    sleep "$PUSH_RETRY_DELAY"
+  done
+  return 1
+}
+
 # 단계마다 실패를 돌려준다. 조건문 안에서 부르면 셸이 실패에서 멈추지 않기 때문이다.
 build_and_push() {
   local commit="$1" image="$2" source="$WORK_DIR/source"
@@ -67,7 +83,7 @@ build_and_push() {
   (cd "$source" && ./gradlew --no-daemon --no-watch-fs --quiet shadowJar) || return 1
   log "이미지를 빌드하고 올린다($image)"
   docker build --quiet --tag "$image" "$source" >/dev/null || return 1
-  docker push --quiet "$image" >/dev/null || return 1
+  push_image "$image" || return 1
 }
 
 commit="$(awk '$1 == "streaming:" {print $2}' "$IMAGES_FILE")"
@@ -104,7 +120,7 @@ build_and_push_connect() {
     <"$WORK_DIR/secret" >/dev/null || return 1
   log "Connect 이미지를 빌드하고 올린다($image)"
   docker build --quiet --tag "$image" "$CONNECT_IMAGE_DIR" >/dev/null || return 1
-  docker push --quiet "$image" >/dev/null || return 1
+  push_image "$image" || return 1
 }
 
 ensure_image "$REPOSITORY" "$image" "$commit" build_and_push "$commit" "$image"

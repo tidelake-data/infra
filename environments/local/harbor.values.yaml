@@ -47,10 +47,15 @@ core:
   secretName: harbor-token
   extraEnvVars:
     - {name: PGSSLROOTCERT, value: /harbor_cust_cert/custom-ca.crt}
+  # 차트 기본값(1초 안에 응답, 2번 실패)에서는 노드 전체가 CPU를 기다릴 때 응답이 늦어
+  # 80분에 10번 재시작했다(2026-12-27). 응답을 5초까지 기다리고, 1분(6번) 연속 실패해야 재시작한다.
+  livenessProbe: {timeoutSeconds: 5, failureThreshold: 6}
+  readinessProbe: {timeoutSeconds: 5, failureThreshold: 3}
   # 2026-12-23에 잰 최대 사용량은 111Mi였다.
+  # CPU는 평균 39~69m였지만 100m 상한에서 CFS 주기의 26~62%가 제한에 걸렸다(2026-12-27).
   resources:
     requests: {cpu: 50m, memory: 128Mi}
-    limits: {cpu: 100m, memory: 192Mi}
+    limits: {cpu: 250m, memory: 192Mi}
 jobservice:
   existingSecret: harbor-secrets
   extraEnvVars:
@@ -85,6 +90,8 @@ database:
     sslmode: verify-ca
 redis:
   internal:
+    # 최대 사용량 12m, 제한에 걸린 주기 0.1%, 검사 실패 0번이었다(2026-12-27).
+    # 줄인 50m는 core의 CPU 상한을 올린 만큼을 한도 안에서 메운다.
     resources:
       requests: {cpu: 20m, memory: 32Mi}
-      limits: {cpu: 100m, memory: 64Mi}
+      limits: {cpu: 50m, memory: 64Mi}

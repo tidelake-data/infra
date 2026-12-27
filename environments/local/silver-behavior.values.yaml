@@ -20,8 +20,10 @@ jobManager:
 taskManager:
   replicas: 1
   resources:
-    requests: {cpu: 500m, memory: 1536Mi}
-    limits: {cpu: 500m, memory: 1536Mi}
+    # 32시간 최대 사용량은 949Mi였다(2026-12-27). 1536Mi에서 덜어 낸 384Mi를 S3 게이트웨이와
+    # cdc-tables의 JobManager에 주었다(INFRA-R8).
+    requests: {cpu: 500m, memory: 1152Mi}
+    limits: {cpu: 500m, memory: 1152Mi}
 # 2026-12-26에 노드를 껐다 켠 뒤 잡이 사라졌다(Job Not Found). 노드를 끄기 직전의 마지막 체크포인트에서
 # 다시 띄운다(메인 레포 docs/runbooks/streaming-job-not-running.md의 3번). 다음 정리 때 지운다.
 redeploy:

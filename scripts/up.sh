@@ -10,6 +10,7 @@
 #   REVISION    Argo CD가 읽을 브랜치나 커밋(40자). 기본은 main.
 #               브랜치는 계속 따라가고 커밋은 거기에 고정한다. 둘 다 push되어 있어야 한다
 #   UP_TIMEOUT  루트 Application 적용 뒤 준비를 기다리는 시간(초). 기본 1500
+#   UP_READY_STREAK  마지막에 Application 전체가 5초 간격으로 연속 몇 번 준비돼야 하는지. 기본 12(1분)
 #   STREAMING_JOBS  false면 스트리밍 잡 셋을 빼고 띄운다. 기본 true.
 #               잡 셋까지의 자원 요청이 들어가지 않는 곳(GitHub 러너)에서 쓴다
 set -euo pipefail
@@ -18,6 +19,8 @@ set -euo pipefail
 source "$(dirname "$0")/cluster.sh"
 # shellcheck source=scripts/revision.sh
 source "$(dirname "$0")/revision.sh"
+# shellcheck source=scripts/wait.sh
+source "$(dirname "$0")/wait.sh"
 cd "$REPO_ROOT"
 
 STREAMING_JOBS="${STREAMING_JOBS:-true}"
@@ -30,6 +33,11 @@ REPO_URL="$(awk '$1 == "repoURL:" {print $2}' argocd/root/values.yaml)"
 # 따라가는 커밋에서 꺼낸 선언을 두는 곳. 이미지와 스키마는 여기 것으로 채운다.
 DECLARED_DIR="$LOCAL_DIR/declared"
 UP_TIMEOUT="${UP_TIMEOUT:-1500}"
+# 준비 판정을 다시 보기까지의 간격(초).
+UP_POLL_INTERVAL=5
+# 마지막 판정이 연속으로 참이어야 하는 횟수. 12번이면 1분 동안 흔들리지 않아야 준비 완료다.
+# 한 순간 준비됐다가 Pod가 재시작하며 다시 흔들려 기동 직후의 테스트가 실패했다(2026-12-27).
+UP_READY_STREAK="${UP_READY_STREAK:-12}"
 
 chart_field() {
   awk -F'"' -v key="$1" '$1 ~ "^" key " *= *$" {print $2}' platform/argocd/chart.toml
@@ -146,18 +154,6 @@ namespaces_exist() {
   kubectl get namespace kafka storage catalog flink clickhouse registry monitoring commerce >/dev/null 2>&1
 }
 
-wait_for() {
-  local description="$1" check="$2"
-  until "$check"; do
-    if (($(date +%s) >= DEADLINE)); then
-      log "제한 시간(${UP_TIMEOUT}초) 안에 준비되지 않음: $description"
-      "$REPO_ROOT/scripts/status.sh" || true
-      exit 1
-    fi
-    sleep 5
-  done
-}
-
 read_secret() {
   kubectl --namespace "$1" get secret "$2" --output "jsonpath={.data.$3}" | base64 --decode
 }
@@ -242,6 +238,6 @@ if [[ "$STREAMING_JOBS" == true ]]; then
   IMAGES_FILE="$DECLARED_DIR/images.yaml" CONNECT_IMAGE_DIR="$DECLARED_DIR/connect-image" \
     "$REPO_ROOT/scripts/images.sh"
 fi
-wait_for "Application 전체가 Synced, Healthy" all_ready
+wait_steadily "Application 전체가 Synced, Healthy" all_ready
 write_connection_info
 log "준비 완료"
