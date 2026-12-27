@@ -12,6 +12,10 @@ env:
 secretEnv:
   KAFKA_PASSWORD: {secret: kafka-user-streaming, key: password}
   SCHEMA_REGISTRY_PASSWORD: {secret: schema-registry-streaming, key: password}
+# 공통 값(카탈로그, 오브젝트 스토리지)에 더해 위 KAFKA_BOOTSTRAP_SERVERS, SCHEMA_REGISTRY_URL을 기다린다.
+waitFor:
+  kafka: tidelake-kafka-bootstrap.kafka.svc:9093
+  schema-registry: schema-registry.kafka.svc:8081
 # 넉넉히 준 값이다. 전부 띄워 잰 뒤 낮춘다(메인 레포 변경 007).
 jobManager:
   resources:

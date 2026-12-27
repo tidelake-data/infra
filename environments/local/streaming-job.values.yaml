@@ -22,3 +22,11 @@ secretEnv:
 truststoreResources:
   requests: {cpu: 50m, memory: 64Mi}
   limits: {cpu: 500m, memory: 256Mi}
+# 잡 셋이 모두 쓰는 접속점. 위 CATALOG_URI, s3.endpoint와 같은 주소다. 잡마다 더 쓰는 것은 <잡>.values.yaml에 더한다.
+waitFor:
+  catalog: polaris.catalog.svc:8181
+  object-storage: seaweedfs-s3.storage.svc:8333
+# bash 하나가 몇 초마다 연결을 시도할 뿐이다. init 컨테이너라 상한 합계(INFRA-R8)에 들어가지 않는다.
+waitResources:
+  requests: {cpu: 10m, memory: 32Mi}
+  limits: {cpu: 100m, memory: 64Mi}
