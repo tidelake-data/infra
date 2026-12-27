@@ -14,7 +14,7 @@ repo: infra
 | T2 | ENRICH-R13 | `tests/static/test_enrich.py::test_enrich_r13_pinned_contract_defines_the_category_table` | 완료 |
 | T3 | ENRICH-R13 | `tests/static/test_enrich.py::test_enrich_r13_streaming_jobs_stay_four_within_the_local_budget` | 완료 |
 | T4 | ENRICH-R13 | `tests/static/test_enrich.py::test_enrich_r13_gold_waits_for_the_catalog_holding_bronze_tables`, `test_enrich_r13_gold_catalog_account_reads_bronze_tables`, `test_enrich_r13_clickhouse_account_of_gold_covers_every_gold_table` | 완료 |
-| T5 | ENRICH-R13 | `environments/local/images.yaml`의 `streaming`을 streaming의 014 커밋으로 올린다(`tests/static/test_images.py`) | 대기(streaming PR 머지 뒤) |
+| T5 | ENRICH-R13 | `environments/local/images.yaml`의 `streaming`을 streaming의 014 커밋으로 올린다(`tests/static/test_images.py`) | 완료 |
 
 ## 마무리
 
