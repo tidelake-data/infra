@@ -24,5 +24,9 @@ taskManager:
   replicas: 1
   resources: {}
 truststoreResources: {}
+# Flink를 시작하기 전에 연결을 기다릴 접속점. 이름: host:port. 헬름은 리스트를 값 파일 사이에 합치지 않아
+# 맵으로 받는다. 비어 있으면 기다리지 않는다.
+waitFor: {}
+waitResources: {}
 # 잡이 스스로 돌아오지 못할 때만 쓴다. {from: s3://.../chk-<번호>, nonce: <올릴 번호>}
 redeploy: {}

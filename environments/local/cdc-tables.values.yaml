@@ -13,6 +13,10 @@ env:
 secretEnv:
   KAFKA_PASSWORD: {secret: kafka-user-streaming, key: password}
   SCHEMA_REGISTRY_PASSWORD: {secret: schema-registry-streaming, key: password}
+# 공통 값(카탈로그, 오브젝트 스토리지)에 더해 위 KAFKA_BOOTSTRAP_SERVERS, SCHEMA_REGISTRY_URL을 기다린다.
+waitFor:
+  kafka: tidelake-kafka-bootstrap.kafka.svc:9093
+  schema-registry: schema-registry.kafka.svc:8081
 # 변경은 이벤트보다 훨씬 적다. 다른 잡보다 작게 준다(메인 레포 변경 012).
 # 테이블 셋을 한 잡이 다뤄도 잡과 컨테이너 수가 그대로라 자원 한도(INFRA-R8)가 바뀌지 않는다(변경 013).
 jobManager:
