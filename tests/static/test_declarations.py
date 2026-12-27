@@ -686,6 +686,20 @@ def test_infra_r26_kafka_entity_operators_are_given_time_to_start(operator: str)
     assert probe["initialDelaySeconds"] >= 60
 
 
+def test_infra_r26_change_collector_is_given_five_minutes_to_start() -> None:
+    """[INFRA-R26] 변경 수집기(Kafka Connect)의 생존 확인은 300초 뒤에 시작하고 10초를 기다린다.
+
+    노드 재시작 뒤 CPU 상한 0.4코어 안에서 약 90초 안에 REST 포트를 열지 못해 기본 probe에
+    18번 종료되었다(2026-12-27).
+    """
+    (connect,) = [doc for doc in manifests.rendered() if doc.get("kind") == "KafkaConnect"]
+
+    probe = connect["spec"].get("livenessProbe", {})
+
+    assert probe.get("initialDelaySeconds", 0) >= 300
+    assert probe.get("timeoutSeconds", 0) >= 10
+
+
 @pytest.mark.parametrize("name", ["seaweedfs-master", "seaweedfs-volume", "seaweedfs-filer"])
 def test_infra_r27_object_storage_keeps_its_data_when_the_pod_is_recreated(name: str) -> None:
     """[INFRA-R27] 오브젝트 스토리지의 데이터 경로는 Pod와 함께 지워지지 않는 볼륨에 있다.
