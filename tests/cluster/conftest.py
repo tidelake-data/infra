@@ -18,6 +18,7 @@ class Connection:
     loadgen_password: str
     streaming_password: str
     e2e_password: str
+    cdc_fault_password: str
     local_ca: str
     registry_url: str
     registry_user: str
@@ -51,6 +52,7 @@ def connection() -> Connection:
         loadgen_password=env["KAFKA_LOADGEN_PASSWORD"],
         streaming_password=env["KAFKA_STREAMING_PASSWORD"],
         e2e_password=env["KAFKA_E2E_PASSWORD"],
+        cdc_fault_password=env["CDC_FAULT_KAFKA_PASSWORD"],
         local_ca=env["LOCAL_CA_FILE"],
         registry_url=env["SCHEMA_REGISTRY_URL"],
         registry_user=env["SCHEMA_REGISTRY_USER"],
@@ -78,7 +80,7 @@ def connection() -> Connection:
         ),
         commerce_db_passwords={
             role: env[f"COMMERCE_DB_{role.upper()}_PASSWORD"]
-            for role in ("loadgen", "debezium", "e2e")
+            for role in ("loadgen", "debezium", "e2e", "migrator")
         },
     )
 

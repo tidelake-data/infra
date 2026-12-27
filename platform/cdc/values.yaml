@@ -1,0 +1,4 @@
+# 커넥터(KafkaConnector commerce)의 상태. running이나 stopped다(CDCOPS-R8).
+# stopped는 태스크를 내리고 복제 접속을 끊어 슬롯이 비활성이 된다. paused는 접속이 남아 실제 중단과 달라 받지 않는다.
+# 루트 Application이 up.sh의 CDC_CONNECTOR_STATE를 받아 넘긴다.
+connectorState: running

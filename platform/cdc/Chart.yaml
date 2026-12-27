@@ -1,0 +1,5 @@
+apiVersion: v2
+name: cdc
+description: 변경 수집(Kafka Connect와 Debezium 커넥터). 커넥터의 상태를 값 하나로 정하려고 차트로 둔다.
+type: application
+version: 0.1.0

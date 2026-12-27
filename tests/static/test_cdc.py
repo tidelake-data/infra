@@ -1,4 +1,7 @@
-"""변경 데이터 수집 선언의 검증(CDC-R1~R5, R8). 실제 동작은 tests/cluster/test_cdc.py가 본다."""
+"""변경 데이터 수집 선언의 검증(CDC-R1~R5, R8, CDCOPS-R1, R4, R6, R9).
+
+실제 동작은 tests/cluster/test_cdc.py가 본다.
+"""
 
 import os
 import re
@@ -21,7 +24,9 @@ DB_NODE_PORT = 32432
 RECORDS = {"products": "ProductChange", "customers": "CustomerChange", "orders": "OrderChange"}
 TABLES = tuple(RECORDS)
 ALL_TABLES = ", ".join(f"public.{table}" for table in TABLES)
-ROLES = {"loadgen", "debezium", "e2e"}
+ROLES = {"loadgen", "debezium", "e2e", "migrator"}
+DLQ_TOPIC = "commerce.cdc.dlq.v1"
+FAULT_USER = "cdc-fault"
 CONNECT_IMAGE = "localhost:8444/tidelake/connect"
 JOB = "cdc-tables"
 
@@ -129,6 +134,70 @@ def test_cdc_r2_each_role_reads_its_password_from_its_own_secret() -> None:
     }
     assert [name for name, role in roles.items() if role.get("replication")] == ["debezium"]
     assert not any(role.get("superuser") or role.get("createdb") for role in roles.values())
+
+
+def test_cdc_r2_migrator_changes_table_definitions_through_the_owner_role() -> None:
+    """[CDC-R2] migrator는 테이블 소유 역할(commerce)에 속해 테이블 정의를 바꾼다.
+
+    역할은 오퍼레이터가 만들고 권한은 소속으로 받으므로 떠 있는 DB에도 반영된다.
+    처음 한 번만 도는 초기화 SQL에는 넣지 않는다.
+    """
+    roles = {role["name"]: role for role in database()["managed"]["roles"]}
+    sql = init_sql()
+
+    assert roles["migrator"]["ensure"] == "present"
+    assert roles["migrator"]["inRoles"] == ["commerce"]
+    assert roles["migrator"].get("inherit", True) is True
+    assert not any("migrator" in statement for statement in sql)
+    assert not any(role.get("inRoles") for name, role in roles.items() if name != "migrator")
+
+
+FAKE_KUBECTL = """#!/bin/sh
+# 가짜 kubectl. `get secret <이름>`은 MISSING에 없는 이름만 있다고 답하고,
+# 나머지 호출은 인자를 기록하고 성공한다.
+echo "$*" >> "$CALLS"
+if [ "$1" = "--namespace" ] && [ "$3" = "get" ]; then
+  name="$5"
+  for missing in $MISSING; do
+    if [ "$2/$name" = "$missing" ]; then exit 1; fi
+  done
+  if [ "$6" = "--output" ]; then printf 'c2VjcmV0'; fi
+  exit 0
+fi
+exit 0
+"""
+
+
+def test_cdc_r2_secrets_creates_a_missing_role_secret_on_a_running_cluster(
+    tmp_path: Path,
+) -> None:
+    """[CDC-R2] 다른 계정의 Secret이 이미 있는 클러스터에서도 없는 계정의 Secret을 만든다.
+
+    계정 migrator를 더한 뒤 떠 있는 클러스터에서 up.sh를 다시 실행한 경우다.
+    """
+    kubectl = tmp_path / "kubectl"
+    kubectl.write_text(FAKE_KUBECTL, encoding="utf-8")
+    kubectl.chmod(0o755)
+    calls = tmp_path / "calls"
+
+    done = subprocess.run(  # noqa: S603  # 레포의 스크립트를 가짜 kubectl로 돌린다
+        ["bash", str(ROOT / "scripts/secrets.sh")],  # noqa: S607
+        env={
+            **os.environ,
+            "PATH": f"{tmp_path}:{os.environ['PATH']}",
+            "CALLS": str(calls),
+            "MISSING": "commerce/commerce-db-migrator",
+        },
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    created = [c for c in calls.read_text(encoding="utf-8").splitlines() if "create secret" in c]
+
+    assert done.returncode == 0, done.stderr
+    assert len(created) == 1, created
+    assert created[0].startswith("create secret generic commerce-db-migrator --namespace commerce")
+    assert "--from-literal=username=migrator" in created[0]
 
 
 def test_cdc_r2_roles_are_granted_only_what_they_need() -> None:
@@ -270,16 +339,88 @@ def test_cdc_r4_connector_connects_over_tls_and_keeps_secrets_out_of_git() -> No
 
 
 @pytest.mark.parametrize("table", TABLES)
-def test_cdc_r4_only_the_connector_writes_and_only_streaming_reads_the_topic(table: str) -> None:
-    """[CDC-R4] 변경 토픽에 쓰는 것은 connect뿐이고, 읽는 것은 streaming뿐이다.
+def test_cdc_r4_only_the_connector_and_the_fault_account_write_the_topic(table: str) -> None:
+    """[CDC-R4] 변경 토픽에 쓰는 것은 connect와 결함 주입 계정뿐이고, 읽는 것은 streaming뿐이다.
 
-    e2e는 끝 위치만 본다.
+    e2e는 끝 위치만 본다(CDCOPS-R4).
     """
     assert grants(topic(table)) == {
         "connect": {"Write", "Describe"},
+        FAULT_USER: {"Write", "Describe"},
         "streaming": {"Read", "Describe"},
         "e2e": {"Describe"},
     }
+
+
+def kafka_user(name: str) -> Doc:
+    return named(rendered("kafka"), "KafkaUser", name)
+
+
+def test_cdcops_r4_fault_account_writes_only_to_the_cdc_topics() -> None:
+    """[CDCOPS-R4] cdc-fault는 CDC 토픽 셋에 쓰기만 하고 그 밖의 토픽과 그룹에는 닿지 못한다."""
+    user = kafka_user(FAULT_USER)["spec"]
+    acls = user["authorization"]["acls"]
+
+    assert user["authentication"]["type"] == "scram-sha-512"
+    assert sorted(acl["resource"]["name"] for acl in acls) == sorted(topic(t) for t in TABLES)
+    for acl in acls:
+        assert acl["resource"]["type"] == "topic"
+        assert acl["resource"]["patternType"] == "literal"
+        assert sorted(acl["operations"]) == ["Describe", "Write"]
+
+
+def test_cdcops_r4_cdc_quarantine_topic_is_written_by_streaming_and_read_by_e2e() -> None:
+    """[CDCOPS-R4] 변경 레코드의 격리 토픽은 streaming만 쓰고 e2e만 읽는다."""
+    topics = {
+        d["spec"].get("topicName", d["metadata"]["name"]): d["spec"]
+        for d in rendered("kafka")
+        if d.get("kind") == "KafkaTopic"
+    }
+
+    assert DLQ_TOPIC in topics
+    # 사람이 보고 조치할 시간을 두려고 행동 이벤트의 격리 토픽과 같이 7일 둔다.
+    assert topics[DLQ_TOPIC]["config"]["retention.ms"] == 604800000
+    assert "cleanup.policy" not in topics[DLQ_TOPIC]["config"]
+    assert grants(DLQ_TOPIC) == {
+        "streaming": {"Write", "Describe"},
+        "e2e": {"Read", "Describe"},
+    }
+
+
+def test_cdcops_r1_cdc_job_quarantines_to_the_cdc_topic() -> None:
+    """[CDCOPS-R1] cdc-tables 잡은 격리 레코드를 변경 레코드의 격리 토픽으로 보낸다."""
+    deployment = named(rendered(JOB), "FlinkDeployment", JOB)["spec"]
+    main = deployment["podTemplate"]["spec"]["containers"][0]
+    env = {e["name"]: e.get("value") for e in main["env"]}
+
+    assert env["KAFKA_DLQ_TOPIC"] == DLQ_TOPIC
+
+
+def contract_columns() -> str:
+    return ",".join(
+        rf"public\.{table}\.{column['name']}"
+        for table in TABLES
+        for column in pinned_source(table)["columns"]
+    )
+
+
+def test_cdcops_r6_connector_sends_only_the_contract_columns() -> None:
+    """[CDCOPS-R6] 커넥터는 계약(sources.toml)에 있는 컬럼만 싣는다."""
+    config = connector()
+    patterns = config["column.include.list"].split(",")
+
+    assert config["column.include.list"] == contract_columns()
+    # 앞뒤가 고정된 정규식이다. 계약의 컬럼은 맞고, 원천에 더한 컬럼은 맞지 않는다.
+    assert any(re.fullmatch(p, "public.products.price") for p in patterns)
+    assert not any(re.fullmatch(p, "public.products.price_note") for p in patterns)
+    assert not any(re.fullmatch(p, "public.products.added_by_migrator") for p in patterns)
+
+
+def test_cdcops_r9_slot_retains_at_most_1gb_of_wal() -> None:
+    """[CDCOPS-R9] 원천 DB는 복제 슬롯이 붙잡는 WAL을 1GB로 제한한다."""
+    parameters = database()["postgresql"]["parameters"]
+
+    assert parameters["max_slot_wal_keep_size"] == "1GB"
 
 
 def test_cdc_r4_connect_image_is_pinned_and_built_from_this_repo() -> None:

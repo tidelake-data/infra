@@ -15,7 +15,7 @@
 | `charts/catalog-setup/`, `charts/registry-setup/` | 카탈로그와 이미지 저장소의 초기 설정 Job(계정, 권한). 다시 실행해도 결과가 같다 |
 | `environments/local/` | 구성 요소별 values(자원 상한, 포트, 버전). `images.yaml`은 잡 이미지의 커밋, `streaming-job.values.yaml`은 잡 셋의 공통 값 |
 | `charts/streaming-job/` | streaming의 Flink 잡 하나를 FlinkDeployment로 띄우는 차트. 잡 셋이 같이 쓴다 |
-| `platform/commerce/`, `platform/cdc/` | 원천 DB(PostgreSQL, 테이블과 계정 포함)와 변경 수집(Kafka Connect, Debezium 커넥터). 메인 레포의 `CDC` |
+| `platform/commerce/`, `platform/cdc/` | 원천 DB(PostgreSQL, 테이블과 계정 포함)와 변경 수집(Kafka Connect, Debezium 커넥터, 지표 규칙). 메인 레포의 `CDC`, `CDCOPS`. `platform/cdc/`는 커넥터 상태(`connectorState`)를 값으로 받는 작은 차트다 |
 | `connectors/connect-image/` | Kafka Connect 이미지(Debezium 플러그인과 Avro 컨버터). 태그는 `images.yaml`의 `connect`이고, 파일을 바꾸면 번호를 올린다 |
 | `scripts/` | `up.sh`(띄우기), `down.sh`(지우기), `secrets.sh`(로컬 Secret), `images.sh`(잡 이미지를 저장소에 채우기), `status.sh`(상태 출력) |
 | `contracts.lock` | 맞추는 `contracts`의 버전과 커밋 |
@@ -28,11 +28,13 @@
 ./scripts/up.sh                    # 클러스터와 모든 구성 요소를 띄운다. 띄운 뒤에는 main을 따라간다
 REVISION=<브랜치나 커밋> ./scripts/up.sh   # push한 브랜치나 커밋(40자)의 선언으로 띄운다
 STREAMING_JOBS=false ./scripts/up.sh   # 스트리밍 잡 셋을 빼고 띄운다(야간 워크플로가 이렇게 띄운다)
+CDC_CONNECTOR_STATE=stopped ./scripts/up.sh   # 변경 수집 커넥터를 선언으로 멈춘다. 되돌릴 때는 값 없이 다시 실행한다
 ./scripts/down.sh                  # 클러스터와 데이터를 모두 지운다
 ./scripts/status.sh                # Application과 Pod 상태를 출력한다
 uv run pytest                      # 정적 테스트(차트를 내려받는다)
 uv run pytest -m restart           # 떠 있는 클러스터의 노드를 재시작해 회복을 본다(손으로만, 약 20분)
 uv run pytest -m disrupt           # 잡과 수집기의 Pod를 지워 경보와 지표 보존을 본다(손으로만, 약 10분)
+uv run pytest -m outage            # 커넥터를 멈춰 변경 보존과 WAL 경보를 본다(손으로만, 약 20분)
 uv run pytest -m cluster           # 클러스터 테스트(up.sh로 띄우고 접속 정보를 환경변수로 올린 뒤)
 uv run mypy && ruff check . && ruff format --check . && shellcheck scripts/*.sh
 python3 .claude/harness/check.py   # 하네스 배포 파일이 고쳐지지 않았는지

@@ -260,16 +260,17 @@ grafana_admin() {
 }
 
 # 원천 DB의 계정(CDC-R2). 오퍼레이터가 이 Secret의 비밀번호를 역할에 넣는다.
-COMMERCE_DB_ROLES=(loadgen debezium e2e)
+COMMERCE_DB_ROLES=(loadgen debezium e2e migrator)
 
 commerce_db_roles() {
-  # 커넥터가 읽는 사본을 마지막에 만든다. 이것이 있으면 아래가 모두 끝난 것이다.
-  if exists kafka commerce-db-debezium; then
-    log "kafka/commerce-db-debezium: 이미 있다"
-    return
-  fi
+  # 계정마다 따로 판정한다. 계정이 더해져도 떠 있는 클러스터에 그 계정의 Secret만 생긴다.
+  # 이미 있는 Secret은 다시 만들지 않는다. 바꾸면 오퍼레이터가 넣은 비밀번호와 어긋난다.
   local role
   for role in "${COMMERCE_DB_ROLES[@]}"; do
+    if exists commerce "commerce-db-$role"; then
+      log "commerce/commerce-db-$role: 이미 있다"
+      continue
+    fi
     printf '%s' "$(random 24)" >"$WORK_DIR/commerce-db-$role"
     # 오퍼레이터가 받는 형식이다. username이 역할 이름과 같아야 한다.
     report "commerce/commerce-db-$role" \
@@ -278,11 +279,17 @@ commerce_db_roles() {
       "--from-literal=username=$role" \
       "--from-file=password=$WORK_DIR/commerce-db-$role"
   done
-  # 변경 수집 커넥터(Kafka Connect)가 자기 네임스페이스에서 읽는 사본
+  # 변경 수집 커넥터(Kafka Connect)가 자기 네임스페이스에서 읽는 사본. 원본과 같은 값을 쓴다.
+  if exists kafka commerce-db-debezium; then
+    log "kafka/commerce-db-debezium: 이미 있다"
+    return
+  fi
+  kubectl --namespace commerce get secret commerce-db-debezium --output 'jsonpath={.data.password}' |
+    base64 --decode >"$WORK_DIR/commerce-db-debezium-copy"
   report "kafka/commerce-db-debezium" \
     kubectl create secret generic commerce-db-debezium --namespace kafka \
     --from-literal=username=debezium \
-    "--from-file=password=$WORK_DIR/commerce-db-debezium"
+    "--from-file=password=$WORK_DIR/commerce-db-debezium-copy"
 }
 
 schema_registry_auth
