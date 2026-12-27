@@ -1,4 +1,6 @@
-# silver를 이어 읽어 gold의 세 테이블을 집계하는 잡(jobs/gold-behavior). 같은 행을 Iceberg와 ClickHouse로 보낸다.
+# silver를 이어 읽어 gold의 세 테이블을 집계하고, bronze.cdc_products·cdc_orders를 함께 읽어
+# gold.category_activity_1m을 만드는 잡(jobs/gold-behavior). 같은 행을 Iceberg와 ClickHouse로 보낸다.
+# bronze는 카탈로그에 있으므로 더 기다릴 접속점이 없다. CORRECTION_SECONDS는 기본값(600)을 쓴다(메인 레포 변경 014).
 jar: /opt/flink/usrlib/gold-behavior.jar
 env:
   CLICKHOUSE_URL: https://clickhouse.clickhouse.svc:8443
