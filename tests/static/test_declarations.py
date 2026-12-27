@@ -18,9 +18,10 @@ from tests.static.manifests import ROOT
 # 변경 수집(원천 DB, Connect, 잡 하나)을 더하면서 1GiB를 올렸다(변경 012).
 # Docker에 준 메모리는 23.4GiB다.
 MEMORY_BUDGET_BYTES = 22 * 2**30
-# Docker에 준 CPU(10코어)의 1.2배다. 상한의 합이 32.8코어일 때는 노드가 다시 시작되면 Pod가
-# 한꺼번에 뜨면서 CPU가 포화되고 API 서버가 느려져 컨트롤러들이 재시작을 반복했다. 10코어로
-# 묶으면 포화는 없었지만 일이 몰리는 곳(잡 파일을 받는 S3)이 모자랐다(메인 레포 변경 010).
+# Docker VM의 CPU(8코어, `docker info`의 CPUs)의 1.5배다. 상한의 합이 32.8코어일 때는
+# 노드가 다시 시작되면 Pod가 한꺼번에 뜨면서 CPU가 포화되고 API 서버가 느려져
+# 컨트롤러들이 재시작을 반복했다. 10코어로 묶으면 포화는 없었지만 일이 몰리는 곳
+# (잡 파일을 받는 S3)이 모자랐다(메인 레포 변경 010).
 CPU_BUDGET_MILLIS = 12_000
 # 스크립트가 직접 적용해도 되는 것(INFRA-R10). 그 밖의 구성 요소는 Argo CD가 반영한다.
 ALLOWED_DIRECT_APPLY = {
@@ -389,6 +390,22 @@ def test_infra_r21_harbor_images_are_one_pinned_release() -> None:
 
     assert len(tags) == 1, tags
     assert re.fullmatch(r"v\d+\.\d+\.\d+", next(iter(tags)))
+
+
+def test_infra_r21_harbor_core_probes_tolerate_a_busy_node() -> None:
+    """[INFRA-R21] core의 생존 검사는 노드가 CPU를 기다리는 동안 응답이 늦어도 재시작하지 않는다.
+
+    차트 기본값(1초 안에 응답, 2번 실패)에서는 노드가 바쁠 때 core가 80분에 10번 재시작했다.
+    """
+    deployment = named(harbor(), "Deployment", "harbor-core")
+    (core,) = [
+        c for c in deployment["spec"]["template"]["spec"]["containers"] if c["name"] == "core"
+    ]
+
+    assert core["livenessProbe"]["timeoutSeconds"] == 5
+    assert core["livenessProbe"]["failureThreshold"] == 6
+    assert core["readinessProbe"]["timeoutSeconds"] == 5
+    assert core["readinessProbe"]["failureThreshold"] == 3
 
 
 def test_infra_r14_harbor_renders_no_secret_values() -> None:

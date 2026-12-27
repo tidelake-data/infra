@@ -12,9 +12,11 @@ master:
   defaultReplication: "000"
   data: {type: persistentVolumeClaim, size: 1Gi, storageClass: standard}
   logs: {type: emptyDir}
+  # 32시간 동안 최대 사용량 15m, 제한에 걸린 주기 0.7%, 검사 실패 0번이었다(2026-12-27).
+  # 줄인 100m는 Harbor core의 CPU 상한을 올린 만큼을 한도 안에서 메운다.
   resources:
     requests: {cpu: 50m, memory: 64Mi}
-    limits: {cpu: 150m, memory: 128Mi}
+    limits: {cpu: 50m, memory: 128Mi}
 volume:
   replicas: 1
   # 볼륨 크기를 바꿀 때 도는 보조 Job이다. 고정하지 않은 이미지를 쓰고 로컬에서는 크기를 바꾸지 않는다.
