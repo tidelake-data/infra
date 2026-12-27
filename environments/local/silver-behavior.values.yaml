@@ -28,8 +28,3 @@ taskManager:
     # cdc-tables의 JobManager에 주었다(INFRA-R8).
     requests: {cpu: 500m, memory: 1152Mi}
     limits: {cpu: 500m, memory: 1152Mi}
-# 2026-12-26에 노드를 껐다 켠 뒤 잡이 사라졌다(Job Not Found). 노드를 끄기 직전의 마지막 체크포인트에서
-# 다시 띄운다(메인 레포 docs/runbooks/streaming-job-not-running.md의 3번). 다음 정리 때 지운다.
-redeploy:
-  from: s3://flink-state/silver-behavior/checkpoints/d1ffcbc975631ba1a4a9fa5e883477a8/chk-369
-  nonce: 1
