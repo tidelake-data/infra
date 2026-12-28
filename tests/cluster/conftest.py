@@ -18,6 +18,7 @@ class Connection:
     loadgen_password: str
     streaming_password: str
     e2e_password: str
+    cdc_fault_password: str
     local_ca: str
     registry_url: str
     registry_user: str
@@ -27,6 +28,7 @@ class Connection:
     s3_secret_key: str
     s3_streaming: tuple[str, str]
     s3_e2e: tuple[str, str]
+    s3_batch: tuple[str, str]
     clickhouse_url: str
     clickhouse_streaming_password: str
     clickhouse_e2e_password: str
@@ -51,6 +53,7 @@ def connection() -> Connection:
         loadgen_password=env["KAFKA_LOADGEN_PASSWORD"],
         streaming_password=env["KAFKA_STREAMING_PASSWORD"],
         e2e_password=env["KAFKA_E2E_PASSWORD"],
+        cdc_fault_password=env["CDC_FAULT_KAFKA_PASSWORD"],
         local_ca=env["LOCAL_CA_FILE"],
         registry_url=env["SCHEMA_REGISTRY_URL"],
         registry_user=env["SCHEMA_REGISTRY_USER"],
@@ -60,6 +63,7 @@ def connection() -> Connection:
         s3_secret_key=env["S3_SECRET_KEY"],
         s3_streaming=(env["S3_STREAMING_ACCESS_KEY"], env["S3_STREAMING_SECRET_KEY"]),
         s3_e2e=(env["S3_E2E_ACCESS_KEY"], env["S3_E2E_SECRET_KEY"]),
+        s3_batch=(env["S3_BATCH_ACCESS_KEY"], env["S3_BATCH_SECRET_KEY"]),
         clickhouse_url=env["CLICKHOUSE_URL"],
         clickhouse_streaming_password=env["CLICKHOUSE_STREAMING_PASSWORD"],
         clickhouse_e2e_password=env["CLICKHOUSE_E2E_PASSWORD"],
@@ -78,7 +82,7 @@ def connection() -> Connection:
         ),
         commerce_db_passwords={
             role: env[f"COMMERCE_DB_{role.upper()}_PASSWORD"]
-            for role in ("loadgen", "debezium", "e2e")
+            for role in ("loadgen", "debezium", "e2e", "migrator")
         },
     )
 

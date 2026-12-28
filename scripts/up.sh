@@ -13,6 +13,8 @@
 #   UP_READY_STREAK  마지막에 Application 전체가 5초 간격으로 연속 몇 번 준비돼야 하는지. 기본 12(1분)
 #   STREAMING_JOBS  false면 스트리밍 잡 셋을 빼고 띄운다. 기본 true.
 #               잡 셋까지의 자원 요청이 들어가지 않는 곳(GitHub 러너)에서 쓴다
+#   CDC_CONNECTOR_STATE  변경 수집 커넥터의 상태. running(기본)이나 stopped.
+#               stopped로 띄우면 커넥터가 멈춰 복제 슬롯이 WAL을 붙잡는다(CDCOPS-R8, OBS-R11)
 set -euo pipefail
 
 # shellcheck source=scripts/cluster.sh
@@ -26,6 +28,11 @@ cd "$REPO_ROOT"
 STREAMING_JOBS="${STREAMING_JOBS:-true}"
 if [[ "$STREAMING_JOBS" != true && "$STREAMING_JOBS" != false ]]; then
   log "STREAMING_JOBS는 true나 false여야 한다(받은 값: $STREAMING_JOBS)"
+  exit 1
+fi
+CDC_CONNECTOR_STATE="${CDC_CONNECTOR_STATE:-running}"
+if [[ "$CDC_CONNECTOR_STATE" != running && "$CDC_CONNECTOR_STATE" != stopped ]]; then
+  log "CDC_CONNECTOR_STATE는 running이나 stopped여야 한다(받은 값: $CDC_CONNECTOR_STATE)"
   exit 1
 fi
 REVISION="${REVISION:-main}"
@@ -110,7 +117,8 @@ apply_root() {
   log "루트 Application을 적용한다($REVISION)"
   end_stale_sync
   helm upgrade --install root argocd/root --namespace argocd \
-    --set "revision=$REVISION" --set "streamingJobs.enabled=$STREAMING_JOBS" >/dev/null
+    --set "revision=$REVISION" --set "streamingJobs.enabled=$STREAMING_JOBS" \
+    --set "cdc.connectorState=$CDC_CONNECTOR_STATE" >/dev/null
 }
 
 applications() {
@@ -175,6 +183,9 @@ write_connection_info() {
     echo "KAFKA_LOADGEN_PASSWORD=$(read_secret kafka loadgen password)"
     echo "KAFKA_STREAMING_PASSWORD=$(read_secret kafka streaming password)"
     echo "KAFKA_E2E_PASSWORD=$(read_secret kafka e2e password)"
+    # 결함 주입 계정(CDCOPS-R3, R4). loadgen의 commerce.faults가 CDC 토픽에 쓸 때 쓴다.
+    echo "CDC_FAULT_KAFKA_USER=cdc-fault"
+    echo "CDC_FAULT_KAFKA_PASSWORD=$(read_secret kafka cdc-fault password)"
     echo "LOCAL_CA_FILE=$LOCAL_DIR/ca/local-ca.crt"
     echo "SCHEMA_REGISTRY_URL=https://localhost:8081"
     echo "SCHEMA_REGISTRY_USER=admin"
@@ -187,12 +198,17 @@ write_connection_info() {
     echo "S3_STREAMING_SECRET_KEY=$(read_secret storage seaweedfs-s3-config streaming-secret-key)"
     echo "S3_E2E_ACCESS_KEY=$(read_secret storage seaweedfs-s3-config e2e-access-key)"
     echo "S3_E2E_SECRET_KEY=$(read_secret storage seaweedfs-s3-config e2e-secret-key)"
+    # 배치 잡(BATCH-R18). 호스트의 Spark가 lakehouse를 읽고 쓰고 지운다.
+    echo "S3_BATCH_ACCESS_KEY=$(read_secret storage seaweedfs-s3-config batch-access-key)"
+    echo "S3_BATCH_SECRET_KEY=$(read_secret storage seaweedfs-s3-config batch-secret-key)"
     echo "CATALOG_URI=https://localhost:8181/api/catalog"
     echo "CATALOG_WAREHOUSE=lakehouse"
     echo "CATALOG_STREAMING_CLIENT_ID=$(read_secret catalog polaris-principal-streaming client-id)"
     echo "CATALOG_STREAMING_CLIENT_SECRET=$(read_secret catalog polaris-principal-streaming client-secret)"
     echo "CATALOG_E2E_CLIENT_ID=$(read_secret catalog polaris-principal-e2e client-id)"
     echo "CATALOG_E2E_CLIENT_SECRET=$(read_secret catalog polaris-principal-e2e client-secret)"
+    echo "CATALOG_BATCH_CLIENT_ID=$(read_secret catalog polaris-principal-batch client-id)"
+    echo "CATALOG_BATCH_CLIENT_SECRET=$(read_secret catalog polaris-principal-batch client-secret)"
     echo "CLICKHOUSE_URL=https://localhost:8443"
     echo "CLICKHOUSE_STREAMING_PASSWORD=$(read_secret clickhouse clickhouse-users streaming-password)"
     echo "CLICKHOUSE_E2E_PASSWORD=$(read_secret clickhouse clickhouse-users e2e-password)"
@@ -204,6 +220,8 @@ write_connection_info() {
     echo "COMMERCE_DB_LOADGEN_PASSWORD=$(read_secret commerce commerce-db-loadgen password)"
     echo "COMMERCE_DB_DEBEZIUM_PASSWORD=$(read_secret commerce commerce-db-debezium password)"
     echo "COMMERCE_DB_E2E_PASSWORD=$(read_secret commerce commerce-db-e2e password)"
+    echo "COMMERCE_DB_MIGRATOR_USER=migrator"
+    echo "COMMERCE_DB_MIGRATOR_PASSWORD=$(read_secret commerce commerce-db-migrator password)"
     echo "GRAFANA_URL=https://localhost:8446"
     echo "GRAFANA_ADMIN_PASSWORD=$(read_secret monitoring grafana-admin password)"
     echo "IMAGE_REGISTRY_URL=https://localhost:8444"

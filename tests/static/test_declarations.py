@@ -16,13 +16,25 @@ from tests.static.manifests import ROOT
 
 # 전부 띄우고 e2e를 돌려 잰 최대 사용량으로 상한을 낮춘 뒤의 합에 맞춘 한도다(메인 레포 변경 007).
 # 변경 수집(원천 DB, Connect, 잡 하나)을 더하면서 1GiB를 올렸다(변경 012).
-# Docker에 준 메모리는 23.4GiB다.
-MEMORY_BUDGET_BYTES = 22 * 2**30
+# Docker에 준 메모리는 23.43GiB이고 노드의 실제 사용량은 약 18GiB다. 아래 OOM 기록의 상한을
+# 넓히려고 0.5GiB를 올렸다(사용자 결정, 2026-12-27).
+MEMORY_BUDGET_BYTES = 22 * 2**30 + 512 * 2**20
 # Docker VM의 CPU(8코어, `docker info`의 CPUs)의 1.5배다. 상한의 합이 32.8코어일 때는
 # 노드가 다시 시작되면 Pod가 한꺼번에 뜨면서 CPU가 포화되고 API 서버가 느려져
 # 컨트롤러들이 재시작을 반복했다. 10코어로 묶으면 포화는 없었지만 일이 몰리는 곳
 # (잡 파일을 받는 S3)이 모자랐다(메인 레포 변경 010).
 CPU_BUDGET_MILLIS = 12_000
+# 메모리 부족으로 죽은 기록이 있어 상한을 넓힌 컨테이너와 그 아래로 내려가면 안 되는 상한.
+# 키는 (소유 워크로드, 컨테이너 이름)이다. 모두 2026-12-27의 기록이다.
+MEMORY_LIMIT_FLOORS_MI = {
+    # 768Mi에서 최대 766Mi까지 써 OOMKilled로 22회 재시작했다. 컨트롤러가 죽어 있으면 새 선언이
+    # 반영되지 않아 띄우기가 시간 초과로 끝난다.
+    ("StatefulSet/argocd-application-controller", "application-controller"): 1024,
+    # 잡 넷이 함께 뜰 때 512Mi에서 OOMKilled 1회.
+    ("Deployment/seaweedfs-s3", "seaweedfs"): 640,
+    # 잡 둘이 잡 파일을 함께 올릴 때 384Mi에서 OOMKilled 1회.
+    ("StatefulSet/seaweedfs-volume", "seaweedfs"): 512,
+}
 # 스크립트가 직접 적용해도 되는 것(INFRA-R10). 그 밖의 구성 요소는 Argo CD가 반영한다.
 ALLOWED_DIRECT_APPLY = {
     "helm upgrade --install argocd",
@@ -100,12 +112,28 @@ def test_infra_r8_every_container_declares_requests_and_limits() -> None:
 
 
 def test_infra_r8_memory_limits_fit_the_local_budget() -> None:
-    """[INFRA-R8] 계속 떠 있는 컨테이너의 메모리 상한 합이 한도(22GiB) 이하다."""
+    """[INFRA-R8] 계속 떠 있는 컨테이너의 메모리 상한 합이 한도(22.5GiB) 이하다."""
     running = [c for c in manifests.containers(manifests.rendered()) if c.long_running]
 
     total = sum((c.memory_limit_bytes or 0) * c.replicas for c in running)
 
     assert total <= MEMORY_BUDGET_BYTES, f"합계 {total / 2**30:.2f}GiB"
+
+
+@pytest.mark.parametrize(
+    ("owner", "name"), sorted(MEMORY_LIMIT_FLOORS_MI), ids=lambda value: str(value)
+)
+def test_infra_r8_memory_limit_stays_above_the_oom_record(owner: str, name: str) -> None:
+    """[INFRA-R8] 메모리 부족으로 죽은 기록이 있는 컨테이너의 상한이 넓힌 값 밑으로 가지 않는다."""
+    found = [
+        c for c in manifests.containers(manifests.rendered()) if (c.owner, c.name) == (owner, name)
+    ]
+    assert len(found) == 1, f"{owner}:{name} 컨테이너가 {len(found)}개다"
+
+    limit = found[0].memory_limit_bytes
+
+    assert limit is not None
+    assert limit >= MEMORY_LIMIT_FLOORS_MI[(owner, name)] * 2**20, f"상한 {limit / 2**20:.0f}Mi"
 
 
 def test_infra_r8_every_long_running_container_declares_a_cpu_limit() -> None:

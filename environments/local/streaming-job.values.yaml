@@ -1,4 +1,4 @@
-# 스트리밍 잡 셋(bronze, silver, gold)이 같이 쓰는 값. 잡마다 다른 값은 <잡>.values.yaml에 둔다.
+# 스트리밍 잡 셋(bronze, silver, cdc-tables, gold)이 같이 쓰는 값. 잡마다 다른 값은 <잡>.values.yaml에 둔다.
 image:
   # 클러스터 안의 이미지 저장소(Harbor). 호스트와 노드에서 같은 주소다.
   repository: localhost:8444/tidelake/streaming

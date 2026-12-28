@@ -22,6 +22,8 @@ spec:
           value: {{ .Values.revision | quote }}
         - name: streamingJobs.enabled
           value: {{ .Values.streamingJobs.enabled | quote }}
+        - name: cdc.connectorState
+          value: {{ .Values.cdc.connectorState | quote }}
   syncPolicy:
     automated:
       prune: true

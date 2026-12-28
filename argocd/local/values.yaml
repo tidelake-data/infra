@@ -3,3 +3,5 @@ repoURL: https://github.com/tidelake-data/infra.git
 revision: main
 streamingJobs:
   enabled: true
+cdc:
+  connectorState: running

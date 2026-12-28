@@ -42,3 +42,13 @@ def test_infra_r28_job_can_be_redeployed_from_a_named_checkpoint() -> None:
 
     assert job["initialSavepointPath"] == CHECKPOINT
     assert job["savepointRedeployNonce"] == 1
+
+
+def test_infra_r28_job_runs_by_default() -> None:
+    """[INFRA-R28] 값을 주지 않으면 잡은 실행 상태다."""
+    assert job_spec()["state"] == "running"
+
+
+def test_infra_r28_job_can_be_suspended_to_pin_its_last_checkpoint() -> None:
+    """[INFRA-R28] 멈추는 값을 주면 잡이 멈춰 마지막 체크포인트가 남는다."""
+    assert job_spec("suspended=true")["state"] == "suspended"

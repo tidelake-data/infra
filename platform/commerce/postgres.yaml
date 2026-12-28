@@ -74,6 +74,16 @@ spec:
         login: true
         passwordSecret:
           name: commerce-db-e2e
+      # 테이블 정의를 바꾸는 계정(CDC-R2). 서비스의 마이그레이션 도구를 대신한다(CDCOPS-R6).
+      # 테이블 소유 역할(commerce)에 속해 그 권한을 물려받는다. 초기화 SQL이 아니라 여기서 선언하므로
+      # 이미 떠 있는 DB에도 반영된다(메인 레포 변경 015).
+      - name: migrator
+        ensure: present
+        login: true
+        inRoles:
+          - commerce
+        passwordSecret:
+          name: commerce-db-migrator
     services:
       additional:
         # kind/cluster.yaml이 호스트 5433을 이 NodePort에 잇는다. loadgen과 e2e가 호스트에서 붙는다.
@@ -88,7 +98,16 @@ spec:
                   port: 5432
                   targetPort: 5432
                   nodePort: 32432
+  # 지표(9187, 복제 슬롯 포함)를 서버 인증서로 TLS로 낸다(OBS-R10). 켤 때 DB가 한 번 다시 시작한다.
+  # 기본 지표의 pg_replication_slots만 쓰고 사용자 정의 질의는 더하지 않는다.
+  monitoring:
+    tls:
+      enabled: true
   postgresql:
+    parameters:
+      # 커넥터가 멈춰도 슬롯이 붙잡는 WAL을 1GB(볼륨 2Gi의 절반)로 묶는다(CDCOPS-R9).
+      # 넘으면 슬롯이 무효가 되어 다시 스냅숏해야 하지만, 디스크가 차서 원천 DB가 멈추는 것보다 낫다.
+      max_slot_wal_keep_size: 1GB
     # TLS 접속만 받는다(CDC-R1). 기본 규칙은 평문도 받으므로 그 앞에서 막는다.
     pg_hba:
       - hostssl all all all scram-sha-256

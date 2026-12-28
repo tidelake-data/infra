@@ -29,9 +29,3 @@ taskManager:
     # 2026-12-23에 잰 최대 사용량은 989Mi였다.
     requests: {cpu: 500m, memory: 1280Mi}
     limits: {cpu: 500m, memory: 1280Mi}
-# 2026-12-26에 노드를 껐다 켠 뒤 잡이 사라졌다(Job Not Found). 노드를 끄기 직전의 마지막 체크포인트에서
-# 다시 띄운다(메인 레포 docs/runbooks/streaming-job-not-running.md의 3번). 다음 정리 때 지운다.
-redeploy:
-  from: s3://flink-state/bronze-behavior/checkpoints/9f1e44a67f7fdbe1249b0b84edb8ffc1/chk-535
-  # 1번은 S3 게이트웨이가 메모리 부족으로 죽어 잡 파일을 올리지 못하고 실패했다(2026-12-27).
-  nonce: 2

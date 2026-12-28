@@ -26,6 +26,18 @@ principals:
       - TABLE_READ_DATA
       - NAMESPACE_LIST
       - NAMESPACE_READ_PROPERTIES
+  # 배치 잡(재처리, 컴팩션, 스냅숏 만료, 되돌리기): 있는 테이블을 읽고 커밋한다(BATCH-R18).
+  # 테이블과 네임스페이스를 만들거나 지우는 권한은 주지 않는다. 잡은 테이블 정의를 바꾸지 않는다.
+  - name: batch
+    role: batch_maintainer
+    privileges:
+      - TABLE_LIST
+      - TABLE_READ_PROPERTIES
+      - TABLE_WRITE_PROPERTIES
+      - TABLE_READ_DATA
+      - TABLE_WRITE_DATA
+      - NAMESPACE_LIST
+      - NAMESPACE_READ_PROPERTIES
 resources:
   requests: {cpu: 20m, memory: 48Mi}
   limits: {cpu: 500m, memory: 128Mi}

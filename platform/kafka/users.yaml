@@ -48,6 +48,9 @@ spec:
       # 걸러 낸 이벤트를 격리 토픽에 쓴다. 읽을 권한은 주지 않는다.
       - resource: {type: topic, name: commerce.behavior.dlq.v1, patternType: literal}
         operations: [Write, Describe]
+      # 걸러 낸 변경 레코드를 그 격리 토픽에 쓴다(CDCOPS-R1, R2). 읽을 권한은 주지 않는다.
+      - resource: {type: topic, name: commerce.cdc.dlq.v1, patternType: literal}
+        operations: [Write, Describe]
       - resource: {type: group, name: streaming-, patternType: prefix}
         operations: [Read, Describe]
 ---
@@ -66,6 +69,9 @@ spec:
     type: simple
     acls:
       - resource: {type: topic, name: commerce.behavior.dlq.v1, patternType: literal}
+        operations: [Read, Describe]
+      # 변경 레코드의 격리 토픽에서 사유별 건수를 센다(CDCOPS-R5).
+      - resource: {type: topic, name: commerce.cdc.dlq.v1, patternType: literal}
         operations: [Read, Describe]
       # 변경 토픽은 끝 위치만 본다. bronze의 행 수를 토픽의 레코드 수와 대조한다(BRONZE-R12). 내용은 읽지 못한다.
       - resource: {type: topic, name: commerce.cdc.products.v1, patternType: literal}
@@ -118,6 +124,28 @@ spec:
         operations: [Create, Describe, DescribeConfigs, Read, Write]
       - resource: {type: group, name: connect-cluster, patternType: literal}
         operations: [Read, Describe]
+      - resource: {type: topic, name: commerce.cdc.products.v1, patternType: literal}
+        operations: [Write, Describe]
+      - resource: {type: topic, name: commerce.cdc.customers.v1, patternType: literal}
+        operations: [Write, Describe]
+      - resource: {type: topic, name: commerce.cdc.orders.v1, patternType: literal}
+        operations: [Write, Describe]
+---
+# 결함 주입 계정(CDCOPS-R3, R4). loadgen이 CDC 토픽에 깨진 레코드와 규칙을 어긴 레코드를 넣는다.
+# 이벤트를 보내는 loadgen 계정에 CDC 토픽의 쓰기를 주지 않으려고 따로 둔다. 읽기와 그 밖의 토픽은 막는다.
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaUser
+metadata:
+  name: cdc-fault
+  namespace: kafka
+  labels:
+    strimzi.io/cluster: tidelake
+spec:
+  authentication:
+    type: scram-sha-512
+  authorization:
+    type: simple
+    acls:
       - resource: {type: topic, name: commerce.cdc.products.v1, patternType: literal}
         operations: [Write, Describe]
       - resource: {type: topic, name: commerce.cdc.customers.v1, patternType: literal}

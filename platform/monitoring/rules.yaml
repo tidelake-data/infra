@@ -52,3 +52,30 @@ spec:
           labels: {severity: warning}
           annotations:
             summary: "컨슈머 그룹 {{ $labels.consumergroup }}의 밀린 건수가 10분 동안 줄지 않았다"
+---
+# 변경 수집의 경보(OBS-R11). 기준값의 근거는 메인 레포 변경 015의 design에 있다.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: cdc
+  namespace: monitoring
+spec:
+  groups:
+    - name: cdc
+      rules:
+        # 커넥터 commerce에 실행 중인 태스크가 없다. Connect가 내려가 지표가 없어도 발화하도록 absent로 쓴다.
+        # 태스크가 실패하거나 커넥터를 stopped로 두면 status="running" 계열이 사라진다.
+        - alert: CdcConnectorNotRunning
+          expr: absent(kafka_connect_connector_task_status{connector="commerce",status="running"} == 1)
+          for: 2m
+          labels: {severity: critical, connector: commerce}
+          annotations:
+            summary: 변경 수집 커넥터 commerce에 2분 넘게 실행 중인 태스크가 없다
+        # 슬롯이 붙잡은 WAL이 64MiB(세그먼트 넷, 상한 1GB의 1/16)를 넘었다. 커넥터가 멈춘 채 쓰기가 이어진다는 뜻이다.
+        # 상한(max_slot_wal_keep_size)을 넘으면 슬롯이 무효가 되어 다시 스냅숏해야 한다(CDCOPS-R9).
+        - alert: ReplicationSlotWalRetained
+          expr: cnpg_pg_replication_slots_pg_wal_lsn_diff{slot_name="debezium_commerce"} > 64 * 1024 * 1024
+          for: 1m
+          labels: {severity: warning}
+          annotations:
+            summary: "복제 슬롯 {{ $labels.slot_name }}이 붙잡은 WAL이 64MiB를 넘었다"

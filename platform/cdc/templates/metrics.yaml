@@ -1,0 +1,50 @@
+# Connect 지표의 변환 규칙(OBS-R9). Connect 컨테이너 안의 JMX Prometheus exporter가 9404로 낸다.
+# Strimzi 예시(kafka-connect-metrics.yaml)의 커넥터·태스크·워커 규칙만 둔다.
+# 생산자·소비자 클라이언트 지표는 계열 수와 힙 사용을 줄이려고 뺀다(메인 레포 변경 015).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: cdc-connect-metrics
+  namespace: kafka
+data:
+  metrics-config.yml: |
+    lowercaseOutputName: true
+    lowercaseOutputLabelNames: true
+    rules:
+      # 커넥터와 태스크의 상태. 문자열 값(running, failed 등)을 라벨로 옮기고 값은 1로 둔다.
+      - pattern: "kafka.connect<type=connector-metrics, connector=(.+)><>status: ([a-z-]+)"
+        name: kafka_connect_connector_status
+        value: 1
+        labels:
+          connector: "$1"
+          status: "$2"
+        help: "Kafka Connect connector status"
+        type: GAUGE
+      - pattern: "kafka.connect<type=connector-task-metrics, connector=(.+), task=(.+)><>status: ([a-z-]+)"
+        name: kafka_connect_connector_task_status
+        value: 1
+        labels:
+          connector: "$1"
+          task: "$2"
+          status: "$3"
+        help: "Kafka Connect connector task status"
+        type: GAUGE
+      # 태스크의 숫자 지표(처리 건수, 실패 횟수, 소요 시간 등)
+      - pattern: "kafka.connect<type=(.+)-metrics, connector=(.+), task=(.+)><>(.+-total|.+-count|.+-ms|.+-ratio|.+-seconds|.+-avg|.+-rate|.+-max|.+-min|.+-bytes)"
+        name: kafka_connect_$1_$4
+        labels:
+          connector: "$2"
+          task: "$3"
+        help: "Kafka Connect metrics for $1"
+        type: GAUGE
+      # 워커 지표(커넥터와 태스크 수, 실패한 기동 수)
+      - pattern: "kafka.connect<type=connect-worker-metrics, connector=(.+)><>([a-z-]+)"
+        name: kafka_connect_worker_$2
+        labels:
+          connector: "$1"
+        help: "Kafka Connect worker metrics"
+        type: GAUGE
+      - pattern: "kafka.connect<type=connect-worker-metrics><>([a-z-]+)"
+        name: kafka_connect_worker_$1
+        help: "Kafka Connect worker metrics"
+        type: GAUGE

@@ -1,4 +1,4 @@
-"""호스트에서 지표를 조회해 수집, 접속 조건, 대시보드, 경보 규칙을 검증한다(OBS-R1~R8).
+"""호스트에서 지표를 조회해 수집, 접속 조건, 대시보드, 경보 규칙을 검증한다(OBS-R1~R10).
 
 수집기(Prometheus)는 호스트에 열지 않는다. 조회 화면(Grafana)의 데이터 소스 대리 API를 거쳐 부른다.
 Pod를 지우는 검사는 tests/cluster/test_monitoring_disrupt.py에 있다.
@@ -172,5 +172,40 @@ def test_obs_r7_alert_rules_are_loaded_and_quiet_while_jobs_run(connection: Conn
         "StreamingJobNotRunning",
         "CheckpointsFailing",
         "ConsumerLagNotShrinking",
+        "CdcConnectorNotRunning",
+        "ReplicationSlotWalRetained",
     }
     assert states["StreamingJobNotRunning"] == {"inactive"}
+
+
+@pytest.mark.jobs
+def test_obs_r9_connector_and_task_status_are_reported(connection: Connection) -> None:
+    """[OBS-R9] 커넥터 commerce와 그 태스크의 상태 지표가 조회되고, 도는 동안에는 running이다."""
+    connector = query(connection, 'kafka_connect_connector_status{connector="commerce"}')
+    tasks = query(connection, 'kafka_connect_connector_task_status{connector="commerce"}')
+    up = query(connection, 'up{job="monitoring/cdc-connect"}')
+
+    assert values(connector, "status") == {"running"}
+    assert values(tasks, "status") == {"running"}
+    assert [item["value"][1] for item in up] == ["1"]
+
+
+def test_obs_r10_slot_wal_and_activity_are_reported_over_tls(connection: Connection) -> None:
+    """[OBS-R10] 슬롯 debezium_commerce의 붙잡은 WAL과 활성 여부가 조회되고, 수집은 HTTPS로 한다."""
+    retained = query(
+        connection, 'cnpg_pg_replication_slots_pg_wal_lsn_diff{slot_name="debezium_commerce"}'
+    )
+    active = query(connection, 'cnpg_pg_replication_slots_active{slot_name="debezium_commerce"}')
+    response = grafana(connection, f"{PROMETHEUS}/targets", state="active")
+    assert response.status_code == httpx.codes.OK, response.text
+    targets = [
+        target
+        for target in response.json()["data"]["activeTargets"]
+        if target["labels"].get("job") == "monitoring/commerce-db"
+    ]
+
+    assert number(retained) >= 0
+    assert len(active) == 1
+    assert targets
+    assert all(target["health"] == "up" for target in targets), targets
+    assert all(target["scrapeUrl"].startswith("https://") for target in targets)

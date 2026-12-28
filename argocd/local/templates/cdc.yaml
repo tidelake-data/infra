@@ -18,5 +18,9 @@ spec:
     repoURL: {{ .Values.repoURL }}
     targetRevision: {{ .Values.revision | quote }}
     path: platform/cdc
+    helm:
+      # 커넥터를 선언으로 멈추고 되돌린다(CDCOPS-R8). up.sh의 CDC_CONNECTOR_STATE가 루트를 거쳐 온다.
+      valuesObject:
+        connectorState: {{ .Values.cdc.connectorState | quote }}
   {{- include "local-apps.common" . | nindent 2 }}
 {{- end }}

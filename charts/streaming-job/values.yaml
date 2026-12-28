@@ -28,5 +28,7 @@ truststoreResources: {}
 # 맵으로 받는다. 비어 있으면 기다리지 않는다.
 waitFor: {}
 waitResources: {}
+# 떠 있는 잡을 지정한 체크포인트에서 다시 띄우려면 먼저 멈춰 마지막 체크포인트를 남긴다.
+suspended: false
 # 잡이 스스로 돌아오지 못할 때만 쓴다. {from: s3://.../chk-<번호>, nonce: <올릴 번호>}
 redeploy: {}

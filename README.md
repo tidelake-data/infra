@@ -16,6 +16,8 @@
 
 모든 접속점은 TLS와 인증을 건다. 계정은 서비스마다 따로 두고 자기에게 허용된 것만 할 수 있다. 비밀값은 git에 없고 클러스터 안에서 만들어진다.
 
+배치 잡([batch](https://github.com/tidelake-data/batch)의 재처리와 테이블 유지보수)은 클러스터가 아니라 호스트에서 돈다. 이 레포는 그 계정 `batch`만 선언한다. 카탈로그에서는 있는 테이블을 읽고 커밋할 수 있지만 만들거나 지우지 못하고, S3에서는 `lakehouse` 버킷만 읽고 쓰고 지울 수 있다. 접속 정보는 `.env.local`의 `CATALOG_BATCH_*`, `S3_BATCH_*`다.
+
 ## 띄우는 방식
 
 ```
@@ -74,6 +76,6 @@ uv run pytest                 # 정적 테스트: 자원 상한의 합, 버전 �
 uv run pytest -m cluster      # 떠 있는 클러스터에 접속하는 테스트(접속 정보를 환경변수로 올린 뒤)
 ```
 
-자원 상한은 예산으로 묶여 있다. 계속 떠 있는 컨테이너의 메모리 상한 합은 22GiB 이하, CPU 상한 합은 12코어 이하이고, 넘으면 정적 테스트가 실패한다.
+자원 상한은 예산으로 묶여 있다. 계속 떠 있는 컨테이너의 메모리 상한 합은 22.5GiB 이하, CPU 상한 합은 12코어 이하이고, 넘으면 정적 테스트가 실패한다.
 
 요구사항과 현재 동작은 메인 레포의 [`docs/capabilities/INFRA.md`](https://github.com/tidelake-data/platform/blob/main/docs/capabilities/INFRA.md)에, 작업 규칙은 이 레포의 `CLAUDE.md`에 있다.

@@ -1,4 +1,4 @@
-"""관측성 선언의 검증(OBS-R1~R8). 실제로 모으는지는 tests/cluster/test_monitoring.py가 본다."""
+"""관측성 선언의 검증(OBS-R1~R11). 실제로 모으는지는 tests/cluster/test_monitoring.py가 본다."""
 
 import configparser
 import json
@@ -58,7 +58,7 @@ def test_obs_r1_collector_scrapes_every_15_seconds_and_reads_declared_targets() 
     assert prometheus["podMonitorSelector"] == {}
     assert prometheus["podMonitorNamespaceSelector"] == {}
     assert prometheus["ruleSelector"] == {}
-    assert set(monitors) == {"streaming-jobs", "kafka-exporter"}
+    assert set(monitors) == {"streaming-jobs", "kafka-exporter", "cdc-connect", "commerce-db"}
     for spec in monitors.values():
         assert [e["interval"] for e in spec["podMetricsEndpoints"]] == ["15s"]
 
@@ -228,3 +228,115 @@ def test_obs_r6_dashboards_are_applied_no_later_than_the_screen_that_mounts_them
         assert config_map in owners, config_map
         assert wave(owners[config_map]) <= wave("monitoring"), config_map
     assert not of_kind(config(), "ConfigMap")
+
+
+def cdc() -> list[Doc]:
+    return manifests.render_application(application("cdc"))
+
+
+def commerce_db() -> Doc:
+    return named(manifests.render_application(application("commerce-db")), "Cluster", "commerce-db")
+
+
+def test_obs_r9_connect_exposes_connector_and_task_status_to_the_collector() -> None:
+    """[OBS-R9] Connect가 커넥터와 태스크의 상태를 9404로 내고, 수집 선언이 그 포트를 읽는다."""
+    docs = cdc()
+    connect = named(docs, "KafkaConnect", "cdc")["spec"]
+    metrics = connect["metricsConfig"]
+    reference = metrics["valueFrom"]["configMapKeyRef"]
+    rules = yaml.safe_load(named(docs, "ConfigMap", reference["name"])["data"][reference["key"]])
+    names = {rule.get("name") for rule in rules["rules"]}
+    monitor = named(config(), "PodMonitor", "cdc-connect")["spec"]
+
+    assert metrics["type"] == "jmxPrometheusExporter"
+    assert reference["name"] == "cdc-connect-metrics"
+    assert {"kafka_connect_connector_status", "kafka_connect_connector_task_status"} <= names
+    # 클라이언트 지표(생산자·소비자)는 계열 수와 힙 사용을 줄이려고 뺀다.
+    assert not any("producer" in r["pattern"] or "consumer" in r["pattern"] for r in rules["rules"])
+    assert monitor["namespaceSelector"] == {"matchNames": ["kafka"]}
+    # Strimzi가 Connect의 Pod에 붙이는 라벨과 지표 포트(9404)의 이름이다.
+    assert monitor["selector"] == {
+        "matchLabels": {"strimzi.io/cluster": "cdc", "strimzi.io/kind": "KafkaConnect"}
+    }
+    assert monitor["podMetricsEndpoints"][0]["port"] == "tcp-prometheus"
+
+
+def test_obs_r10_slot_metrics_are_scraped_over_tls_from_the_source_database() -> None:
+    """[OBS-R10] 원천 DB의 지표(복제 슬롯 포함)를 서버 인증서와 로컬 CA로 TLS로 읽는다."""
+    database = commerce_db()["spec"]
+    monitor = named(config(), "PodMonitor", "commerce-db")["spec"]
+    endpoint = monitor["podMetricsEndpoints"][0]
+    tls = endpoint["tlsConfig"]
+
+    assert database["monitoring"]["tls"] == {"enabled": True}
+    assert monitor["namespaceSelector"] == {"matchNames": ["commerce"]}
+    assert monitor["selector"] == {"matchLabels": {"cnpg.io/cluster": "commerce-db"}}
+    assert endpoint["port"] == "metrics"
+    assert endpoint["scheme"] == "https"
+    assert tls["serverName"] == "commerce-db-rw.commerce.svc"
+    assert tls["ca"]["secret"]["key"] == "ca.crt"
+    assert not tls.get("insecureSkipVerify", False)
+
+
+def test_obs_r10_server_certificate_names_the_address_the_collector_checks() -> None:
+    """[OBS-R10] 수집기가 확인하는 이름이 원천 DB 서버 인증서에 있고, CA 사본은 로컬 CA의 것이다."""
+    pki = manifests.render_application(application("pki"))
+    server = named(pki, "Certificate", "commerce-db-tls")["spec"]
+    tls = named(config(), "PodMonitor", "commerce-db")["spec"]["podMetricsEndpoints"][0]
+    ca_secret = tls["tlsConfig"]["ca"]["secret"]["name"]
+    holders = {
+        d["spec"]["secretName"]: d
+        for d in pki
+        if d.get("kind") == "Certificate" and d["metadata"]["namespace"] == "monitoring"
+    }
+
+    assert tls["tlsConfig"]["serverName"] in server["dnsNames"]
+    assert ca_secret in holders
+    assert holders[ca_secret]["spec"]["issuerRef"]["name"] == server["issuerRef"]["name"]
+
+
+def cdc_alerts() -> dict[str, Doc]:
+    rule = named(config(), "PrometheusRule", "cdc")["spec"]
+    return {r["alert"]: r for group in rule["groups"] for r in group["rules"]}
+
+
+def test_obs_r11_connector_alert_fires_after_two_minutes_without_a_running_task() -> None:
+    """[OBS-R11] 커넥터에 실행 중인 태스크가 없는 상태가 2분이면 경보가 발화한다.
+
+    경보 이름은 CdcConnectorNotRunning이다.
+    """
+    alert = cdc_alerts()["CdcConnectorNotRunning"]
+
+    # 지표가 없어도(Connect가 내려감) 발화하도록 absent로 쓴다.
+    assert alert["expr"] == (
+        'absent(kafka_connect_connector_task_status{connector="commerce",status="running"} == 1)'
+    )
+    assert alert["for"] == "2m"
+    assert alert["labels"]["connector"] == "commerce"
+
+
+def test_obs_r11_slot_alert_fires_after_one_minute_above_64_mib() -> None:
+    """[OBS-R11] 슬롯이 붙잡은 WAL이 64MiB를 넘는 상태가 1분이면 경보가 발화한다.
+
+    경보 이름은 ReplicationSlotWalRetained다.
+    """
+    alert = cdc_alerts()["ReplicationSlotWalRetained"]
+
+    assert alert["expr"] == (
+        'cnpg_pg_replication_slots_pg_wal_lsn_diff{slot_name="debezium_commerce"}'
+        " > 64 * 1024 * 1024"
+    )
+    assert alert["for"] == "1m"
+    assert set(cdc_alerts()) == {"CdcConnectorNotRunning", "ReplicationSlotWalRetained"}
+
+
+def test_obs_r6_pipeline_dashboard_shows_the_connector_and_the_slot() -> None:
+    """[OBS-R6] 파이프라인 대시보드에 커넥터 상태와 슬롯이 붙잡은 WAL 패널이 있다."""
+    boards = named(dashboards(), "ConfigMap", "grafana-dashboards")["data"]
+    pipeline = json.loads(boards["pipeline.json"])
+    expressions = [t["expr"] for panel in pipeline["panels"] for t in panel["targets"]]
+    ids = [panel["id"] for panel in pipeline["panels"]]
+
+    assert any("kafka_connect_connector_task_status" in e for e in expressions)
+    assert any("cnpg_pg_replication_slots_pg_wal_lsn_diff" in e for e in expressions)
+    assert len(ids) == len(set(ids))

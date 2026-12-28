@@ -38,12 +38,25 @@ spec:
     # 커넥터 설정의 ${env:이름}을 컨테이너의 환경변수로 바꾼다. 비밀번호를 선언에 적지 않는다(INFRA-R14).
     config.providers: env
     config.providers.env.class: org.apache.kafka.common.config.provider.EnvVarConfigProvider
+    # 보낸 위치를 10초마다 저장한다(기본 60초). 저장 전에 죽으면 다시 뜬 커넥터가 스냅숏을 새로 뜨고 그 시점부터
+    # 읽어, 먼저 보낸 마지막 변경과 새 스냅숏 사이의 삭제가 빠진다(2026-12-28 실측: 상품 170건이 silver에 남았다).
+    offset.flush.interval.ms: 10000
+  # 커넥터와 태스크의 상태를 9404로 낸다(OBS-R9). 규칙은 같은 차트의 metrics.yaml에 있다.
+  # 9404는 Flink 잡의 9249와 같이 클러스터 안에서만 닿는 평문 지표 포트다(메인 레포 OBS의 "아직 없는 것").
+  metricsConfig:
+    type: jmxPrometheusExporter
+    valueFrom:
+      configMapKeyRef:
+        name: cdc-connect-metrics
+        key: metrics-config.yml
   resources:
     requests: {cpu: 100m, memory: 512Mi}
     limits: {cpu: 400m, memory: 640Mi}
+  # 힙 밖(메타스페이스·코드·스레드·할당기)이 약 250Mi를 쓴다. 힙 384Mi일 때 합이 상한에 닿아 스냅숏 직후
+  # OOMKilled됐다(2026-12-28 실측: 사용 631Mi, 힙 사용 95Mi). 힙을 256Mi로 줄여 힙 밖에 384Mi를 남긴다.
   jvmOptions:
-    "-Xms": 384m
-    "-Xmx": 384m
+    "-Xms": 256m
+    "-Xmx": 256m
   # CPU 상한(0.4코어) 안에서는 기동이 느리다. 2026-12-27 노드 재시작 뒤 기본 probe(60초 + 3회 x 10초)로는
   # 약 90초 안에 REST 포트(8083)를 열지 못해 18번 종료되었다. 생존 확인은 5분 뒤에 시작한다(INFRA-R26).
   livenessProbe:
@@ -94,6 +107,11 @@ metadata:
 spec:
   class: io.debezium.connector.postgresql.PostgresConnector
   tasksMax: 1
+  # running이나 stopped(CDCOPS-R8). 값은 values.yaml과 루트 Application(up.sh의 CDC_CONNECTOR_STATE)이 정한다.
+  {{- if not (has .Values.connectorState (list "running" "stopped")) }}
+  {{- fail (printf "connectorState는 running이나 stopped여야 한다(받은 값: %q)" .Values.connectorState) }}
+  {{- end }}
+  state: {{ .Values.connectorState }}
   # 태스크가 실패하면(레지스트리나 DB가 잠시 내려간 경우 등) 다시 띄운다.
   autoRestart:
     enabled: true
@@ -113,10 +131,15 @@ spec:
     publication.name: commerce_cdc
     publication.autocreate.mode: disabled
     table.include.list: public.products,public.customers,public.orders
+    # 계약(contracts.lock이 가리키는 커밋의 sources.toml)의 컬럼만 싣는다(CDCOPS-R6, 정적 검사가 비교한다).
+    # 원천에 계약에 없는 컬럼이 더해지거나 지워져도 변경 레코드의 모양이 바뀌지 않는다.
+    # 앞뒤가 고정된 정규식이다. 계약에 컬럼을 올릴 때 여기도 함께 고친다(메인 레포 런북 source-schema-change).
+    column.include.list: public\.products\.product_id,public\.products\.name,public\.products\.category,public\.products\.price,public\.products\.status,public\.products\.updated_at,public\.customers\.customer_id,public\.customers\.grade,public\.customers\.region,public\.customers\.status,public\.customers\.updated_at,public\.orders\.order_id,public\.orders\.customer_id,public\.orders\.product_id,public\.orders\.quantity,public\.orders\.amount,public\.orders\.status,public\.orders\.ordered_at,public\.orders\.updated_at
     # 처음 뜰 때 있던 행을 먼저 읽고(CDC-R5) 그 뒤로는 변경 로그를 읽는다.
     snapshot.mode: initial
     # 하트비트는 끈다. 이 DB의 변경은 이 커넥터가 읽는 테이블 셋뿐이라 읽은 위치가 변경마다 앞으로 간다.
-    # 커넥터가 읽지 않는 테이블이 생기면 WAL 누적 감시와 함께 켠다(메인 레포 로드맵 6단계).
+    # 붙잡힌 WAL은 경보 ReplicationSlotWalRetained(OBS-R11)와 상한 max_slot_wal_keep_size(CDCOPS-R9)가 지킨다.
+    # 켜면 하트비트 토픽과 그 스키마가 계약 밖에 생긴다(메인 레포 변경 015의 design).
     heartbeat.interval.ms: 0
     # 삭제는 값이 있는 레코드 하나로 보낸다. 값이 없는 표시 메시지를 따로 내지 않는다.
     tombstones.on.delete: false

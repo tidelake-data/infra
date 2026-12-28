@@ -5,6 +5,8 @@ env:
   KAFKA_BOOTSTRAP_SERVERS: tidelake-kafka-bootstrap.kafka.svc:9093
   # 계약(sources.toml)의 원천 이름이다. 토픽과 기본 키는 잡이 계약에서 찾는다.
   CDC_SOURCES: commerce.public.products,commerce.public.customers,commerce.public.orders
+  # 해독하지 못했거나 규칙을 어긴 변경 레코드를 보내는 격리 토픽(CDCOPS-R1, R2)
+  KAFKA_DLQ_TOPIC: commerce.cdc.dlq.v1
   # 컨슈머 그룹은 streaming- 으로 시작해야 권한이 있다
   KAFKA_GROUP_ID: streaming-cdc-tables
   KAFKA_USER: streaming
