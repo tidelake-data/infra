@@ -1,4 +1,4 @@
-"""상품 정보를 붙인 카테고리 지표(메인 레포 변경 014)의 infra 몫 검증(ENRICH-R13).
+"""상품 정보를 붙인 카테고리 지표(메인 레포 변경 014)의 infra 몫 검증(ENRICHOPS-R4).
 
 결합과 집계는 gold-behavior 안에서 돈다. 새 잡과 새 컨테이너가 없고, gold가 시작할 때
 cdc-tables가 만든 bronze.cdc_products, bronze.cdc_orders를 읽으므로 cdc-tables 뒤에 뜬다.
@@ -74,8 +74,8 @@ def gold_waited() -> set[str]:
     return {str(arg).partition("=")[2] for arg in init.get("args", [])}
 
 
-def test_enrich_r13_jobs_start_bronze_silver_cdc_tables_then_gold() -> None:
-    """[ENRICH-R13] 잡은 bronze, silver, cdc-tables, gold 순서로 하나씩 반영된다.
+def test_enrichops_r4_jobs_start_bronze_silver_cdc_tables_then_gold() -> None:
+    """[ENRICHOPS-R4] 잡은 bronze, silver, cdc-tables, gold 순서로 하나씩 반영된다.
 
     gold가 bronze.cdc_*를 읽는다. 없으면 잡이 실패하고 다시 떠서 잡 파일을 한 번 더 올린다.
     """
@@ -85,8 +85,8 @@ def test_enrich_r13_jobs_start_bronze_silver_cdc_tables_then_gold() -> None:
     assert len(set(waves.values())) == len(JOB_ORDER), waves
 
 
-def test_enrich_r13_streaming_jobs_stay_four_within_the_local_budget() -> None:
-    """[ENRICH-R13] FlinkDeployment는 넷 그대로이고 상한 합이 22.5GiB·12코어 이하다."""
+def test_enrichops_r4_streaming_jobs_stay_four_within_the_local_budget() -> None:
+    """[ENRICHOPS-R4] FlinkDeployment는 넷 그대로이고 상한 합이 22.5GiB·12코어 이하다."""
     docs = manifests.rendered()
     jobs = {d["metadata"]["name"] for d in docs if d.get("kind") == "FlinkDeployment"}
     running = [c for c in manifests.containers(docs) if c.long_running]
@@ -99,8 +99,8 @@ def test_enrich_r13_streaming_jobs_stay_four_within_the_local_budget() -> None:
     assert cpu <= CPU_BUDGET_MILLIS, f"CPU 상한 합 {cpu / 1000:.2f}코어"
 
 
-def test_enrich_r13_pinned_contract_defines_the_category_table() -> None:
-    """[ENRICH-R13] 고정한 contracts 커밋이 0.7.0이고 gold.category_activity_1m을 정의한다.
+def test_enrichops_r4_pinned_contract_defines_the_category_table() -> None:
+    """[ENRICHOPS-R4] 고정한 contracts 커밋이 0.7.0이고 gold.category_activity_1m을 정의한다.
 
     잡이 이 계약으로 Iceberg와 ClickHouse에 테이블을 만든다. infra가 만들 DDL은 없다.
     """
@@ -112,8 +112,8 @@ def test_enrich_r13_pinned_contract_defines_the_category_table() -> None:
     assert tables[ENRICH_TABLE]["version"] == "emitted_at"
 
 
-def test_enrich_r13_gold_waits_for_the_catalog_holding_bronze_tables() -> None:
-    """[ENRICH-R13] gold는 bronze.cdc_*가 있는 카탈로그를 기다린 뒤 시작한다.
+def test_enrichops_r4_gold_waits_for_the_catalog_holding_bronze_tables() -> None:
+    """[ENRICHOPS-R4] gold는 bronze.cdc_*가 있는 카탈로그를 기다린 뒤 시작한다.
 
     bronze는 Kafka가 아니라 카탈로그에서 읽으므로 Kafka는 기다리지 않는다.
     """
@@ -124,8 +124,8 @@ def test_enrich_r13_gold_waits_for_the_catalog_holding_bronze_tables() -> None:
     assert "KAFKA_BOOTSTRAP_SERVERS" not in env
 
 
-def test_enrich_r13_gold_catalog_account_reads_bronze_tables() -> None:
-    """[ENRICH-R13] gold-behavior의 카탈로그 계정은 bronze.cdc_*를 읽을 수 있다."""
+def test_enrichops_r4_gold_catalog_account_reads_bronze_tables() -> None:
+    """[ENRICHOPS-R4] gold-behavior의 카탈로그 계정은 bronze.cdc_*를 읽을 수 있다."""
     secret = gold_env()["CATALOG_CLIENT_ID"]["valueFrom"]["secretKeyRef"]["name"]
     values = yaml.safe_load((ROOT / "environments/local/catalog-setup.values.yaml").read_text())
     principals = {p["name"]: set(p["privileges"]) for p in values["principals"]}
@@ -135,8 +135,8 @@ def test_enrich_r13_gold_catalog_account_reads_bronze_tables() -> None:
     assert CATALOG_MANAGE_CONTENT in granted or granted >= TABLE_READ, granted
 
 
-def test_enrich_r13_clickhouse_account_of_gold_covers_every_gold_table() -> None:
-    """[ENRICH-R13] gold가 쓰는 ClickHouse 계정은 gold.*에 테이블을 만들고 쓴다(새 테이블 포함)."""
+def test_enrichops_r4_clickhouse_account_of_gold_covers_every_gold_table() -> None:
+    """[ENRICHOPS-R4] gold가 쓰는 ClickHouse 계정은 gold.*에 테이블을 만들고 쓴다(새 것 포함)."""
     user = gold_env()["CLICKHOUSE_USER"]["value"]
     installation = next(
         d for d in manifests.rendered() if d.get("kind") == "ClickHouseInstallation"
