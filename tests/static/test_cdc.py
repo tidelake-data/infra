@@ -463,3 +463,35 @@ def test_cdc_r8_cdc_parts_that_need_images_follow_the_streaming_switch() -> None
 
     assert "commerce-db" in names
     assert not {"cdc", JOB} & names
+
+
+# 2026-12-28 실측: 힙 밖(메타스페이스·코드·스레드·할당기)이 약 250Mi를 쓴다.
+# 힙 384Mi와 합쳐 상한 640Mi에 닿아 스냅숏 직후 OOMKilled됐다. 힙 밖에 320Mi 이상을 남긴다.
+CONNECT_OFF_HEAP_MEBIBYTES = 320
+# 보낸 위치를 저장하는 주기다. 저장 전에 죽으면 다시 뜬 커넥터가 스냅숏을 새로 떠,
+# 그 사이의 삭제가 빠진다.
+CONNECT_OFFSET_FLUSH_MS = 10_000
+
+
+def mebibytes(quantity: str) -> int:
+    """`640Mi`(Kubernetes)나 `256m`(JVM)을 MiB 수로 바꾼다."""
+    match = re.fullmatch(r"(\d+)(Mi|m)", quantity)
+    assert match, quantity
+    return int(match.group(1))
+
+
+def test_cdcops_r10_connect_leaves_room_below_the_memory_limit_for_off_heap_use() -> None:
+    """[CDCOPS-R10] 커넥터는 스냅숏 도중에 메모리 상한으로 죽지 않게 힙 밖 몫을 남긴다."""
+    connect = named(rendered("cdc"), "KafkaConnect", "cdc")["spec"]
+    limit = mebibytes(connect["resources"]["limits"]["memory"])
+    heap = mebibytes(connect["jvmOptions"]["-Xmx"])
+
+    assert connect["jvmOptions"]["-Xms"] == connect["jvmOptions"]["-Xmx"]
+    assert limit - heap >= CONNECT_OFF_HEAP_MEBIBYTES
+
+
+def test_cdcops_r10_connect_saves_its_position_within_ten_seconds() -> None:
+    """[CDCOPS-R10] 커넥터는 보낸 위치를 10초 안에 저장해 스냅숏을 다시 뜨는 구간을 줄인다."""
+    config = named(rendered("cdc"), "KafkaConnect", "cdc")["spec"]["config"]
+
+    assert config["offset.flush.interval.ms"] <= CONNECT_OFFSET_FLUSH_MS
