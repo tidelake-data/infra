@@ -21,8 +21,3 @@ taskManager:
     # 2026-12-23에 잰 최대 사용량은 1543Mi였다.
     requests: {cpu: 500m, memory: 1792Mi}
     limits: {cpu: 500m, memory: 1792Mi}
-# uid를 바꾼 이미지(4938bfa)는 last-state로 올릴 수 없어, 멈춰서 남긴 마지막 체크포인트에서 다시 띄웠다(2026-12-28).
-# 번호가 바뀔 때만 실행된다. 다음 정리 때 지운다.
-redeploy:
-  from: s3://flink-state/gold-behavior/checkpoints/ad81a15b2ed2e13f1d23b5032afad349/chk-804
-  nonce: 1
