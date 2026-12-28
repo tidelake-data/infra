@@ -21,3 +21,5 @@ taskManager:
     # 2026-12-23에 잰 최대 사용량은 1543Mi였다.
     requests: {cpu: 500m, memory: 1792Mi}
     limits: {cpu: 500m, memory: 1792Mi}
+# uid를 바꾼 이미지(4938bfa)로 올리는 동안 멈춘다. 마지막 체크포인트를 고정한 뒤 redeploy로 바꾼다.
+suspended: true

@@ -123,7 +123,8 @@ spec:
     parallelism: {{ .Values.parallelism }}
     # 선언이 바뀌어 다시 띄울 때도 마지막 체크포인트에서 이어 간다.
     upgradeMode: last-state
-    state: running
+    # 멈추면 마지막 체크포인트가 남는다. 떠 있는 잡은 체크포인트를 하나만 두고 계속 갈아 치운다.
+    state: {{ ternary "suspended" "running" .Values.suspended }}
     {{- with .Values.redeploy }}
     # 오퍼레이터가 마지막 체크포인트를 찾지 못해 멈췄을 때, 지정한 체크포인트에서 다시 띄운다.
     # 번호를 올릴 때마다 한 번 실행된다(메인 레포 docs/runbooks/streaming-job-not-running.md).
