@@ -186,7 +186,9 @@ def test_cdc_r4_connector_registered_no_schema(connection: Connection) -> None:
 
     assert versions == [[1], [1], [1]]
     # 커넥터가 키나 다른 이름(Debezium 기본값 commerce.public.<테이블>)으로 스키마를 올리지 않았다.
-    assert sorted(s for s in subjects.json() if "cdc" in s or "public" in s) == expected
+    # 격리 토픽의 스키마는 contracts가 등록한 것이다(CDCOPS-R1).
+    registered = sorted([*expected, "commerce.cdc.dlq.v1-value"])
+    assert sorted(s for s in subjects.json() if "cdc" in s or "public" in s) == registered
 
 
 @pytest.mark.jobs
